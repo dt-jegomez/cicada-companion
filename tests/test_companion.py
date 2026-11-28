@@ -335,6 +335,72 @@ def test_speech_streams_pcm_in_the_last_target_language():
     assert voice.calls == [("Hello there.", "juan", "en")]
 
 
+def fake_chatterbox(monkeypatch):
+    """chatterbox.mtl_tts with a model that returns half a second of 24 kHz audio per sentence."""
+    import sys
+    import types
+
+    calls = []
+
+    class Wave:
+        def __init__(self, n):
+            self.x = np.full(n, 0.25, np.float32)
+
+        def squeeze(self):
+            return self
+
+        def detach(self):
+            return self
+
+        def cpu(self):
+            return self
+
+        def float(self):
+            return self
+
+        def numpy(self):
+            return self.x
+
+    class FakeTTS:
+        sr = 24000
+
+        @classmethod
+        def from_pretrained(cls, device):
+            return cls()
+
+        def generate(self, text, language_id, audio_prompt_path, exaggeration, cfg_weight):
+            calls.append((text, language_id, audio_prompt_path))
+            return Wave(12000)
+
+    package = types.ModuleType("chatterbox")
+    module = types.ModuleType("chatterbox.mtl_tts")
+    module.SUPPORTED_LANGUAGES = {"en": "English", "es": "Spanish"}
+    module.ChatterboxMultilingualTTS = FakeTTS
+    monkeypatch.setitem(sys.modules, "chatterbox", package)
+    monkeypatch.setitem(sys.modules, "chatterbox.mtl_tts", module)
+    return calls
+
+
+def test_chatterbox_voice_speaks_each_sentence_with_the_reference(monkeypatch, tmp_path):
+    from companion.voice import ChatterboxVoice
+
+    calls = fake_chatterbox(monkeypatch)
+    (tmp_path / "juan.wav").write_bytes(b"RIFF")
+    voice = ChatterboxVoice(Settings(voices_dir=tmp_path))
+    chunks = list(voice.speak("I will send it on Tuesday. Then we review it together.", "juan", "en-US"))
+    assert [c[1] for c in calls] == ["en", "en"] and calls[0][2] == str(tmp_path / "juan.wav")
+    assert [len(c) for c in chunks] == [24000, 24000]  # 0.5 s of 16-bit PCM at 24 kHz each
+    assert voice.names() == ["juan"]
+
+
+def test_chatterbox_voice_falls_back_to_english_for_unsupported_languages(monkeypatch, tmp_path):
+    from companion.voice import ChatterboxVoice
+
+    calls = fake_chatterbox(monkeypatch)
+    list(ChatterboxVoice(Settings(voices_dir=tmp_path)).speak("Hola.", "nobody", "tlh"))
+    assert calls == [("Hola.", "en", None)]
+
+
 def test_speech_without_voice_is_404_so_cicada_uses_windows_voice():
     client, _ = make_client()
     r = client.post("/v1/audio/speech", json={"input": "Hello", "voice": "juan"})

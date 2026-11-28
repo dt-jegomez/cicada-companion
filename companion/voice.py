@@ -20,18 +20,12 @@ from .config import Settings
 log = logging.getLogger("companion.voice")
 
 _SENTENCE = re.compile(r"(?<=[.!?…;。！？])\s+")
-MAX_CHARS = 280
-REFERENCE_TYPES = (".wav", ".flac", ".mp3")  # long inputs are split so the first sentence plays while the rest is made
+MAX_CHARS = 280  # long inputs are split so the first sentence plays while the rest is made
+REFERENCE_TYPES = (".wav", ".flac", ".mp3")
 
 
 class Voice(Protocol):
     def load(self) -> None: ...
-    @staticmethod
-    def _supported() -> set[str]:
-        from chatterbox.mtl_tts import SUPPORTED_LANGUAGES
-
-        return set(SUPPORTED_LANGUAGES)
-
     def names(self) -> list[str]: ...
     def speak(self, text: str, voice: str | None, language: str) -> Iterator[bytes]: ...
 
@@ -71,6 +65,12 @@ class ChatterboxVoice:
         started = time.perf_counter()
         self._model = ChatterboxMultilingualTTS.from_pretrained(device=self.settings.voice_device)
         log.info("Chatterbox ready in %.1f s", time.perf_counter() - started)
+
+    @staticmethod
+    def _supported() -> set[str]:
+        from chatterbox.mtl_tts import SUPPORTED_LANGUAGES
+
+        return set(SUPPORTED_LANGUAGES)
 
     def names(self) -> list[str]:
         folder = self.settings.voices_dir
