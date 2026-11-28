@@ -213,6 +213,20 @@ def test_whisper_falls_back_to_cpu_when_cuda_fails_on_first_inference(monkeypatc
     assert created == [("cuda", "float16"), ("cpu", "int8")] and hearer.device == "cpu"
 
 
+def test_library_http_logs_are_quiet_unless_debugging(monkeypatch):
+    import logging
+
+    from companion.__main__ import NOISY_LOGGERS, quiet_libraries
+
+    monkeypatch.delenv("HF_HUB_DISABLE_SYMLINKS_WARNING", raising=False)
+    for name in NOISY_LOGGERS:
+        logging.getLogger(name).setLevel(logging.NOTSET)
+    quiet_libraries(debug=False)
+    assert all(logging.getLogger(n).level == logging.WARNING for n in NOISY_LOGGERS)
+    import os
+    assert os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] == "1"
+
+
 # --- server -----------------------------------------------------------------------------------------
 
 def test_hear_transcribes_and_translates():
