@@ -79,21 +79,23 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
         hear = protocol.parse_hear_request(body)
         try:
             if hear is not None:
-                return JSONResponse(await _hear(hear))
+                reply, timing = await _hear(hear)
+                # Standard header, ignored by Cicada; scripts/e2e-hear.ps1 reads it to time each stage.
+                return JSONResponse(reply, headers={"Server-Timing": timing})
             return JSONResponse(await llm.complete(body))
         except LLMError as e:
             log.warning("Ollama: HTTP %s %s", e.status, e.message)
             return JSONResponse(protocol.error(e.message), status_code=e.status)
 
-    async def _hear(req: protocol.HearRequest) -> dict:
+    async def _hear(req: protocol.HearRequest) -> tuple[dict, str]:
         model = req.model or settings.hear_model_id
         started = time.perf_counter()
         heard = await asyncio.to_thread(hearer.transcribe, req.audio, req.hint, req.names)
         heard_at = time.perf_counter()
         if not heard.text:
-            return protocol.chat_completion(model, protocol.nothing_heard(req))
+            return protocol.chat_completion(model, protocol.nothing_heard(req)), _timing(heard_at - started, 0.0)
         if not req.three_lines:
-            return protocol.chat_completion(model, heard.text)
+            return protocol.chat_completion(model, heard.text), _timing(heard_at - started, 0.0)
 
         translation: str | None = None
         if req.target and languages.same(heard.language, req.target):
@@ -110,7 +112,8 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
         log.info("hear %.1fs audio [%s→%s] whisper %.2fs + translate %.2fs: %s",
                  heard.seconds, heard.language, req.target or "-", heard_at - started, done - heard_at,
                  heard.text[:80])
-        return protocol.chat_completion(model, protocol.heard_reply(heard.language, heard.text, translation))
+        reply = protocol.chat_completion(model, protocol.heard_reply(heard.language, heard.text, translation))
+        return reply, _timing(heard_at - started, done - heard_at)
 
     @app.post("/v1/audio/speech")
     async def speech(request: Request) -> Response:
@@ -140,6 +143,10 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
                                  headers={"X-Sample-Rate": str(audio.SPEAK_RATE)})
 
     return app
+
+
+def _timing(whisper_s: float, translate_s: float) -> str:
+    return f"whisper;dur={whisper_s * 1000:.0f}, translate;dur={translate_s * 1000:.0f}"
 
 
 async def _stream(first: bytes, rest: Iterator[bytes]) -> AsyncIterator[bytes]:

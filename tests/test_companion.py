@@ -238,6 +238,7 @@ def test_hear_transcribes_and_translates():
     assert content == ("LANG: es\nORIGINAL: Mañana enviamos el reporte a Lucía.\n"
                        "TRANSLATION: Tomorrow we send the report to Lucía.")
     assert hearer.calls == [("es", ["Lucía", "FinGenius"])]
+    assert r.headers["server-timing"].startswith("whisper;dur=") and ", translate;dur=" in r.headers["server-timing"]
     assert seen[-1]["think"] is False and "Lucía" in seen[-1]["messages"][0]["content"]
 
 
