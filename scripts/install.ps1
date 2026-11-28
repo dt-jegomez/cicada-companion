@@ -5,13 +5,34 @@ param([switch]$Voice)
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
-if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
-    throw "Python not found. Install Python 3.11 from https://www.python.org/downloads/ and run this again."
+# Python 3.11: from the py launcher (python.org installer) or, failing that, from uv.
+function Find-Python311 {
+    # Windows PowerShell turns a native command's stderr into a terminating error under "Stop".
+    $ErrorActionPreference = "Continue"
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        $exe = & py -3.11 -c "import sys; print(sys.executable)" 2>$null
+        if ($LASTEXITCODE -eq 0 -and $exe) { return $exe.Trim() }
+    }
+    if (Get-Command uv -ErrorAction SilentlyContinue) {
+        $exe = & uv python find 3.11 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $exe) {
+            Write-Host "Installing Python 3.11 with uv (about 25 MB, for this user only)..."
+            & uv python install 3.11
+            $exe = & uv python find 3.11
+        }
+        if ($LASTEXITCODE -eq 0 -and $exe) { return $exe.Trim() }
+    }
+    return $null
 }
+
 if (-not (Test-Path .venv)) {
-    Write-Host "Creating .venv with Python 3.11..."
-    py -3.11 -m venv .venv
-    if ($LASTEXITCODE -ne 0) { throw "Python 3.11 is required (py -3.11). Install it from python.org." }
+    $python = Find-Python311
+    if (-not $python) {
+        throw "Python 3.11 not found. Install it from https://www.python.org/downloads/ (or install uv) and run this again."
+    }
+    Write-Host "Creating .venv with $python..."
+    & $python -m venv .venv
+    if ($LASTEXITCODE -ne 0) { throw "Could not create .venv with $python." }
 }
 $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install --upgrade pip

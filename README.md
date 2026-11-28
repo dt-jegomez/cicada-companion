@@ -25,7 +25,7 @@ Resuelve los tres problemas de usar Cicada solo con Ollama o LM Studio:
 ## Requisitos
 
 - Windows 10/11 con GPU NVIDIA (probado para una RTX 4060 de 8 GB) y drivers recientes.
-- [Python 3.11](https://www.python.org/downloads/) (marca *Add python.exe to PATH* al instalar).
+- Python 3.11: el de [python.org](https://www.python.org/downloads/) (marca *Add python.exe to PATH* al instalar) o, si tienes [uv](https://docs.astral.sh/uv/), `install.ps1` lo instala solo con `uv python install 3.11` (≈ 25 MB, solo para tu usuario). Python 3.12 o superior no sirve: faltan wheels de las dependencias de la voz.
 - [Ollama](https://ollama.com/download) con un modelo local: `ollama pull qwen3.5:4b`.
 - Cicada para Windows y, para la interpretación, VB-Cable (el asistente de Cicada te guía).
 
