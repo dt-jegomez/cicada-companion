@@ -126,6 +126,19 @@ La traducción ya no espera (0,5–0,6 s también durante el acta). Lo que queda
 .\.venv\Scripts\python.exe scripts\contention.py              # con un acta en curso
 ```
 
+### Interpretación con tu voz clonada
+
+Medido con `scripts\interpret-bench.py`: dices 7 s en español y la sala escucha unos 6 s en inglés. "La sala te escucha" cuenta desde que sueltas la tecla.
+
+| Configuración | VRAM | Traducción lista | La sala te escucha (mediana, rango) | Pausas entre trozos |
+|---|---|---|---|---|
+| Voz de Windows (sin voz clonada) | 3,6 GB | ≈ 1,1 s | ≈ 1,2–1,5 s (log de Cicada) | — |
+| Todo en GPU, oración entera | 7,8 GB | 1,2 s | 13,0 s (8,8–21,6) | 0 s |
+| Todo en GPU, primer trozo corto | 7,8 GB | 1–4,5 s | 7,3 s (3,5–9,5) | ≈ 4 s |
+| Ollama en CPU, primer trozo corto | 4,2 GB | 2,1 s | 5,4 s (5,1–5,7) | 3–7 s; con un acta en curso, **15–25 s** |
+
+En una GPU de 8 GB, Whisper large-v3-turbo, `qwen3.5:4b` y Chatterbox Multilingual no caben juntos de forma estable. Windows reparte la memoria a su manera y los tiempos varían entre 4 y 20 s; a veces pasan el límite de 20 s que Cicada le da a la voz. Con Ollama en CPU se estabilizan, pero las actas saturan la CPU. Chatterbox además tiene un costo fijo de ~1,5–2 s por trozo y genera a tiempo real. **Para reuniones en vivo, hoy conviene la voz de Windows** (`VOICE_ENABLED=false`, Interpreting voice › Model vacío).
+
 ## Solución de problemas
 
 | Síntoma | Causa probable y arreglo |
