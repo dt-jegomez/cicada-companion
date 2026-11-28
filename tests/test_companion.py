@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+from pathlib import Path
 
 import httpx
 import numpy as np
@@ -193,6 +194,35 @@ def fake_faster_whisper(monkeypatch, broken_device=None):
     module.WhisperModel = FakeModel
     monkeypatch.setitem(sys.modules, "faster_whisper", module)
     return created
+
+
+def test_cuda_dlls_come_from_pytorch_alone_when_it_is_installed(monkeypatch):
+    """Two cuDNN builds in one process crash it, so PyTorch's must be the only one once the voice is installed."""
+    import importlib.util
+    import os
+    import sys
+    import types
+
+    from companion import hearing
+
+    added = []
+    has_torch = {"value": True}
+    nvidia = types.SimpleNamespace(submodule_search_locations=[str(Path("site-packages") / "nvidia")])
+    monkeypatch.setattr(hearing.os, "name", "nt")
+    monkeypatch.setattr(hearing.os, "add_dll_directory", lambda path: added.append(path), raising=False)
+    monkeypatch.setattr(hearing.Path, "is_dir", lambda self: True)
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: (
+        types.SimpleNamespace(origin="torch/__init__.py") if name == "torch" and has_torch["value"]
+        else nvidia if name == "nvidia" else None))
+    monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))  # what `import torch` finds
+    monkeypatch.setenv("PATH", os.environ.get("PATH", ""))
+
+    hearing.add_cuda_dll_dirs()
+    assert added == []  # PyTorch's DLLs only
+
+    has_torch["value"] = False
+    hearing.add_cuda_dll_dirs()
+    assert [Path(p).parent.name for p in added] == ["cublas", "cudnn", "cuda_runtime"]
 
 
 def test_whisper_warm_up_runs_on_cuda(monkeypatch):

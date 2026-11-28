@@ -38,13 +38,18 @@ class Hearer(Protocol):
 def add_cuda_dll_dirs() -> None:
     """On Windows, CTranslate2 needs cuBLAS and cuDNN DLLs on the search path.
 
-    They usually come with PyTorch (torch/lib) or with the nvidia-cublas-cu12 / nvidia-cudnn-cu12 wheels.
+    They come with the nvidia-cublas-cu12 / nvidia-cudnn-cu12 wheels or, once the voice is installed, with PyTorch.
     """
     if os.name != "nt":
         return
+    if importlib.util.find_spec("torch"):
+        # On import, PyTorch loads every DLL in torch/lib, its own cuDNN included; CTranslate2 then reuses them.
+        # Letting CTranslate2 load the nvidia-cudnn-cu12 build first and PyTorch its own afterwards mixes two
+        # cuDNN versions in one process, which kills it with "Could not load symbol cudnnGetLibConfig".
+        import torch  # noqa: F401
+
+        return
     candidates: list[Path] = []
-    if (spec := importlib.util.find_spec("torch")) and spec.origin:
-        candidates.append(Path(spec.origin).parent / "lib")
     if (spec := importlib.util.find_spec("nvidia")) and spec.submodule_search_locations:
         for root in spec.submodule_search_locations:
             for sub in ("cublas", "cudnn", "cuda_runtime"):
