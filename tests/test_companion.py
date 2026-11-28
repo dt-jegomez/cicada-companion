@@ -213,6 +213,15 @@ def test_whisper_falls_back_to_cpu_when_cuda_fails_on_first_inference(monkeypatc
     assert created == [("cuda", "float16"), ("cpu", "int8")] and hearer.device == "cpu"
 
 
+def test_dotenv_written_by_powershell_with_a_bom(monkeypatch, tmp_path):
+    env = tmp_path / ".env"
+    env.write_bytes("﻿VOICE_ENABLED=true\n".encode("utf-8"))
+    monkeypatch.setenv("VOICE_ENABLED", "")  # recorded, so monkeypatch restores it after load_dotenv sets it
+    monkeypatch.delenv("VOICE_ENABLED")
+    settings = Settings.from_env(env)
+    assert settings.voice_enabled
+
+
 def test_library_http_logs_are_quiet_unless_debugging(monkeypatch):
     import logging
 

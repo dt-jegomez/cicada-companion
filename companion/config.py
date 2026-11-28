@@ -11,7 +11,8 @@ def load_dotenv(path: Path) -> None:
     """Minimal .env reader: KEY=VALUE lines, # comments. Real environment variables win."""
     if not path.is_file():
         return
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    # utf-8-sig: Windows PowerShell 5.1 writes a BOM with Set-Content -Encoding UTF8.
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

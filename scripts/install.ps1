@@ -47,9 +47,14 @@ if ($Voice) {
 Write-Host "Installing the server and faster-whisper..."
 & $py -m pip install -r requirements.txt
 
-if (-not (Test-Path .env)) {
-    Copy-Item .env.example .env
-    if ($Voice) { (Get-Content .env) -replace '^VOICE_ENABLED=false', 'VOICE_ENABLED=true' | Set-Content .env }
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+if ($Voice) {
+    # Also when .env already exists from an earlier install without -Voice.
+    $lines = Get-Content .env
+    if ($lines -match '^VOICE_ENABLED=') { $lines = $lines -replace '^VOICE_ENABLED=.*', 'VOICE_ENABLED=true' }
+    else { $lines += 'VOICE_ENABLED=true' }
+    $lines | Set-Content .env -Encoding UTF8
+    Write-Host "Voice turned on in .env (VOICE_ENABLED=true)."
 }
 
 Write-Host ""
