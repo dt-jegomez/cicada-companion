@@ -28,6 +28,10 @@ NOTES_START_BY = 50.0
 # What Cicada gets when notes are off. Notes.cs drops notes with no summary and no topics ("failed" banner) and
 # checks they are written in the notes language; a dash is neither empty nor in any language, so it passes.
 NO_NOTES = '{"title": "", "summary": "—", "topics": [], "terms": []}'
+# Cicada gives up on a sentence after 20 s (listening) or 6-30 s (text), and on notes after 90 s. Waiting longer
+# only leaves Ollama working for nobody while new sentences queue behind; closing the request makes it stop.
+INTERACTIVE_TIMEOUT = 18.0
+BACKGROUND_TIMEOUT = 90.0
 
 
 def max_tokens_of(body: dict) -> int:
@@ -63,8 +67,10 @@ class Ollama:
         """Load the translation model now: loading it on Cicada's first sentence costs 4-5 s."""
         started = time.perf_counter()
         try:
-            r = await self.client.post("/api/generate", json={"model": self.settings.translate_model,
-                                                              "keep_alive": self.settings.ollama_keep_alive})
+            body: dict[str, Any] = {"model": self.settings.translate_model, "keep_alive": self.settings.ollama_keep_alive}
+            if options := self._load_options():
+                body["options"] = options
+            r = await self.client.post("/api/generate", json=body, timeout=httpx.Timeout(120, connect=5))
             r.raise_for_status()
             log.info("Ollama %s ready in %.1f s", self.settings.translate_model, time.perf_counter() - started)
         except httpx.HTTPError as e:
@@ -80,11 +86,15 @@ class Ollama:
             log.warning("could not list Ollama models: %s", e)
             return []
 
+    def _load_options(self) -> dict[str, Any]:
+        """Options that set how Ollama loads the model; every request sends the same, or Ollama reloads it."""
+        return {"num_ctx": self.settings.ollama_num_ctx} if self.settings.ollama_num_ctx > 0 else {}
+
     async def chat(self, model: str, messages: list[dict], *, max_tokens: int = 1024,
-                   temperature: float = 0.2, json_mode: bool = False) -> dict:
-        options: dict[str, Any] = {"temperature": temperature, "num_predict": max_tokens}
-        if self.settings.ollama_num_ctx > 0:
-            options["num_ctx"] = self.settings.ollama_num_ctx
+                   temperature: float = 0.2, json_mode: bool = False,
+                   timeout: float = INTERACTIVE_TIMEOUT) -> dict:
+        options: dict[str, Any] = {"temperature": temperature, "num_predict": max_tokens, **self._load_options()}
+        limit = httpx.Timeout(timeout, connect=5)
         body: dict[str, Any] = {
             "model": model,
             "messages": messages,
@@ -97,11 +107,11 @@ class Ollama:
         if json_mode:
             body["format"] = "json"
         try:
-            r = await self.client.post("/api/chat", json=body)
+            r = await self.client.post("/api/chat", json=body, timeout=limit)
             if r.status_code == 400 and "think" in r.text.lower() and "think" in body:
                 self._no_think.add(model)
                 body.pop("think")
-                r = await self.client.post("/api/chat", json=body)
+                r = await self.client.post("/api/chat", json=body, timeout=limit)
         except httpx.TimeoutException as e:
             raise LLMError(504, f"Ollama did not answer in time: {e}") from e
         except httpx.HTTPError as e:
@@ -128,6 +138,7 @@ class Ollama:
                 max_tokens=max_tokens_of(body),
                 temperature=float(body.get("temperature", 0.2)),
                 json_mode=isinstance(fmt, dict) and fmt.get("type") in {"json_object", "json_schema"},
+                timeout=BACKGROUND_TIMEOUT if is_background(body) else INTERACTIVE_TIMEOUT,
             )
 
         if is_background(body):

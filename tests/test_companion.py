@@ -492,6 +492,35 @@ def test_notes_off_answers_at_once_with_notes_cicada_keeps():
     assert len(seen) == 1  # translations still go to Ollama
 
 
+def test_ollama_requests_give_up_before_cicada_does():
+    from companion.llm import BACKGROUND_TIMEOUT, INTERACTIVE_TIMEOUT
+
+    settings = Settings(preload=False)
+    timeouts: dict[int, float] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        timeouts[body["options"]["num_predict"]] = request.extensions["timeout"]["read"]
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": "{}"}, "done_reason": "stop"})
+
+    client = TestClient(create_app(settings, FakeHearer(), Ollama(settings, httpx.AsyncClient(
+        base_url=settings.ollama_url, transport=httpx.MockTransport(handler))), None))
+    client.post("/v1/chat/completions", json=hear_body())
+    client.post("/v1/chat/completions", json={"model": "qwen3.5:4b", "max_tokens": 6000,
+                                               "messages": [{"role": "user", "content": "Update the notes."}]})
+    translation = next(t for n, t in timeouts.items() if n < 2000)
+    assert translation == INTERACTIVE_TIMEOUT < 20  # Cicada drops a sentence after 20 s
+    assert timeouts[6000] == BACKGROUND_TIMEOUT <= 90  # and notes after 90 s
+
+
+def test_the_context_size_is_the_same_at_load_and_on_every_request():
+    settings = Settings(preload=True, ollama_num_ctx=2048)
+    seen: list[dict] = []
+    with TestClient(create_app(settings, FakeHearer(), fake_ollama(settings, seen), None)) as client:
+        client.post("/v1/chat/completions", json=hear_body())
+    assert seen[0]["options"] == {"num_ctx": 2048} and seen[1]["options"]["num_ctx"] == 2048
+
+
 def test_unknown_model_returns_ollama_status():
     client, _ = make_client()
     r = client.post("/v1/chat/completions", json={"model": "missing", "messages": [{"role": "user", "content": "hi"}]})
