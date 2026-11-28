@@ -157,9 +157,27 @@ class ChatterboxVoice:
         with self._lock:
             for name in names:
                 self._use(self.reference(name))
-            self._model.generate(WARM_UP_TEXT, language_id="en", exaggeration=self.settings.voice_exaggeration,
-                                 cfg_weight=self.settings.voice_cfg_weight)
+            before = self._attention_hooks()
+            try:
+                self._model.generate(WARM_UP_TEXT, language_id="en", exaggeration=self.settings.voice_exaggeration,
+                                     cfg_weight=self.settings.voice_cfg_weight)
+            finally:
+                self._drop_hooks_since(before)
         log.info("voice warmed up in %.1f s (voices: %s)", time.perf_counter() - started, ", ".join(names) or "none")
+
+    def _attention_modules(self) -> list:
+        layers = getattr(getattr(getattr(self._model, "t3", None), "tfmr", None), "layers", None) or []
+        return [layer.self_attn for layer in layers if hasattr(getattr(layer, "self_attn", None), "_forward_hooks")]
+
+    def _attention_hooks(self) -> list[set]:
+        return [set(m._forward_hooks) for m in self._attention_modules()]
+
+    def _drop_hooks_since(self, before: list[set]) -> None:
+        """Chatterbox 0.1.7 adds forward hooks to three attention layers on every generate() and never removes
+        them; each copies attention to the CPU on every token, so they pile up and slow a long meeting down."""
+        for module, kept in zip(self._attention_modules(), before):
+            for key in set(module._forward_hooks) - kept:
+                del module._forward_hooks[key]
 
     def _cast(self, conds):
         """T3's conditioning must match T3's dtype once it runs in bfloat16 or float16."""
@@ -222,12 +240,16 @@ class ChatterboxVoice:
             started = time.perf_counter()
             with self._lock:
                 self._use(ref)
-                wav = self._model.generate(
-                    piece,
-                    language_id=lang,
-                    exaggeration=self.settings.voice_exaggeration,
-                    cfg_weight=self.settings.voice_cfg_weight,
-                )
+                before = self._attention_hooks()
+                try:
+                    wav = self._model.generate(
+                        piece,
+                        language_id=lang,
+                        exaggeration=self.settings.voice_exaggeration,
+                        cfg_weight=self.settings.voice_cfg_weight,
+                    )
+                finally:
+                    self._drop_hooks_since(before)
             samples = wav.squeeze().detach().cpu().float().numpy()
             log.info("voice: %d chars in %.2f s", len(piece), time.perf_counter() - started)
             yield audio.to_pcm16(audio.resample(samples, int(self._model.sr), audio.SPEAK_RATE))

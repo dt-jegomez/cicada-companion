@@ -423,6 +423,9 @@ def fake_chatterbox(monkeypatch):
 
         def __init__(self):
             self.conds = "built-in voice"
+            layers = [types.SimpleNamespace(self_attn=types.SimpleNamespace(_forward_hooks={})) for _ in range(30)]
+            layers[9].self_attn._forward_hooks["ours"] = "kept"
+            self.t3 = types.SimpleNamespace(tfmr=types.SimpleNamespace(layers=layers))
 
         @classmethod
         def from_pretrained(cls, device):
@@ -434,6 +437,7 @@ def fake_chatterbox(monkeypatch):
 
         def generate(self, text, language_id, exaggeration, cfg_weight):
             calls.append((text, language_id, self.conds))
+            self.t3.tfmr.layers[9].self_attn._forward_hooks[len(calls)] = "spy"  # what Chatterbox 0.1.7 leaves behind
             return Wave(12000)
 
     package = types.ModuleType("chatterbox")
@@ -511,6 +515,8 @@ def test_chatterbox_voice_prepares_the_reference_once(monkeypatch, tmp_path):
     assert [c[1:] for c in spoken[1:]] == [("en", "conds of " + Path(prepares[0][1]).name)] * 3
     assert [len(c) for c in chunks] == [24000, 24000, 24000]  # 0.5 s of 16-bit PCM at 24 kHz each
     assert voice.names() == ["juan"]
+    # Hooks Chatterbox adds while speaking are removed; ones that were there before stay.
+    assert voice._model.t3.tfmr.layers[9].self_attn._forward_hooks == {"ours": "kept"}
 
 
 def test_voice_conditioning_follows_the_t3_dtype():
