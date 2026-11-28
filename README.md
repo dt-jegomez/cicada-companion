@@ -47,9 +47,11 @@ Arranca el servidor y deja la ventana abierta:
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
 
-La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz, Chatterbox (≈ 3 GB). Al cargar, Whisper hace una transcripción de prueba para confirmar que la GPU funciona; debes ver `Whisper large-v3-turbo ready on cuda (float16)`. Si dice `on cpu`, mira *Solución de problemas*. `http://127.0.0.1:8765/health` también muestra `hear_device`. Cuando veas `ready`, está listo. Para comprobarlo desde otra ventana: `scripts\smoke-test.ps1`.
+La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz, Chatterbox (≈ 3 GB). Al cargar, Whisper hace una transcripción de prueba para confirmar que la GPU funciona; debes ver `Whisper large-v3-turbo ready on cuda (float16)`. Si dice `on cpu`, mira *Solución de problemas*. `http://127.0.0.1:8765/health` también muestra `hear_device`. Cuando veas `ready`, está listo. Para comprobarlo desde otra ventana, `scripts\smoke-test.ps1` repite los mismos pasos que **Save and check** de Cicada (modelos, traducción, JSON y escucha) y muestra `ok`/`FAIL` en cada uno.
 
 ## Configurar Cicada
+
+El asistente de primer inicio de Cicada solo ofrece Ling, OpenRouter o ZenMux (ver [docs/upstream-issues.md](docs/upstream-issues.md)). Ciérralo o termínalo y configura el companion desde **Settings**.
 
 **Settings › AI Service › Other (OpenAI-compatible)**:
 
@@ -65,7 +67,7 @@ La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz
 | | Voice | `juan` (el nombre de tu archivo en `voices/`) |
 | | URL | *(vacío = same as above)* |
 
-Presiona **Save and check** en cada sección. Luego en **Settings › Interpreting** elige **English** como idioma de destino, y en tu app de reuniones usa **CABLE Output** como micrófono.
+Si no instalaste la voz, deja vacío **Interpreting voice › Model**: Cicada usa la voz de Windows. Presiona **Save and check** en cada sección. Si algo falla, el detalle está en `%TEMP%\cicada-debug.log`: busca la línea `ai custom: check -> …`. Con el companion debería decir `hear=ok` y la traducción no debería decir `thinks`. Luego en **Settings › Interpreting** elige **English** como idioma de destino, y en tu app de reuniones usa **CABLE Output** como micrófono.
 
 > Si Cicada dice que no alcanza `127.0.0.1`, inicia el companion con `COMPANION_HOST=0.0.0.0` en `.env` y usa en Cicada la IP que muestra `ipconfig` (por ejemplo `http://172.24.128.1:8765/v1`). Con `0.0.0.0` otros equipos de tu red también pueden usarlo.
 
