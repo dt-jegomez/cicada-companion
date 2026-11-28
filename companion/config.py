@@ -65,6 +65,7 @@ class Settings:
     voice_enabled: bool = False
     voice_model_id: str = "chatterbox"
     voice_device: str = "cuda"
+    voice_engine: str = "multilingual"  # or "turbo": English only, ~2.5x faster
     voice_dtype: str = "float32"  # bfloat16 saves ~1.1 GB of VRAM at the same speed
     voices_dir: Path = Path("voices")
     voice_language: str = ""  # empty = the language Cicada last translated into
@@ -94,6 +95,7 @@ class Settings:
             voice_enabled=_bool("VOICE_ENABLED", d.voice_enabled),
             voice_model_id=_str("VOICE_MODEL_ID", d.voice_model_id),
             voice_device=_str("VOICE_DEVICE", d.voice_device),
+            voice_engine=_str("VOICE_ENGINE", d.voice_engine),
             voice_dtype=_str("VOICE_DTYPE", d.voice_dtype),
             voices_dir=Path(_str("VOICES_DIR", str(d.voices_dir))),
             voice_language=_str("VOICE_LANGUAGE", d.voice_language),

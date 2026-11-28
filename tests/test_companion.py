@@ -440,12 +440,20 @@ def fake_chatterbox(monkeypatch):
             self.t3.tfmr.layers[9].self_attn._forward_hooks[len(calls)] = "spy"  # what Chatterbox 0.1.7 leaves behind
             return Wave(12000)
 
+    class FakeTurbo(FakeTTS):
+        def generate(self, text):  # Turbo takes no language, CFG or exaggeration
+            calls.append((text, "turbo", self.conds))
+            return Wave(12000)
+
     package = types.ModuleType("chatterbox")
     module = types.ModuleType("chatterbox.mtl_tts")
     module.SUPPORTED_LANGUAGES = {"en": "English", "es": "Spanish"}
     module.ChatterboxMultilingualTTS = FakeTTS
+    turbo = types.ModuleType("chatterbox.tts_turbo")
+    turbo.ChatterboxTurboTTS = FakeTurbo
     monkeypatch.setitem(sys.modules, "chatterbox", package)
     monkeypatch.setitem(sys.modules, "chatterbox.mtl_tts", module)
+    monkeypatch.setitem(sys.modules, "chatterbox.tts_turbo", turbo)
     return calls
 
 
@@ -531,6 +539,33 @@ def test_voice_conditioning_follows_the_t3_dtype():
     assert conds.t3.cond_prompt_speech_tokens.dtype == torch.long  # token ids stay integers
     same = types.SimpleNamespace(t3=types.SimpleNamespace(speaker_emb=torch.zeros(1)))
     assert ChatterboxVoice(Settings())._cast(same).t3.speaker_emb.dtype == torch.float32
+
+
+def test_turbo_speaks_english_with_the_prepared_voice(monkeypatch, tmp_path):
+    from companion.voice import ChatterboxVoice
+
+    calls = fake_chatterbox(monkeypatch)
+    voices = tmp_path / "voices"
+    voices.mkdir()
+    speech_wav(voices / "juan.wav")
+    voice = ChatterboxVoice(Settings(voices_dir=voices, voice_engine="turbo"))
+    chunks = list(voice.speak("Good morning everyone, thanks for joining the call and the review today.", "juan", "en"))
+    spoken = [c for c in calls if c[0] != "prepare"]
+    assert [c[1] for c in spoken] == ["turbo"] * 3  # warm-up, then two pieces
+    assert spoken[-1][2].startswith("conds of juan") and len(chunks) == 2
+
+
+def test_turbo_refuses_other_languages_so_cicada_uses_the_windows_voice(monkeypatch, tmp_path):
+    from companion.voice import ChatterboxVoice
+
+    fake_chatterbox(monkeypatch)
+    settings = Settings(preload=False, voices_dir=tmp_path, voice_engine="turbo")
+    client = TestClient(create_app(settings, FakeHearer(), fake_ollama(settings, []), ChatterboxVoice(settings)))
+    r = client.post("/v1/audio/speech", json={"model": "chatterbox", "input": "Hola a todos.", "voice": "juan"})
+    assert r.status_code == 200  # no target known yet: English
+    client.post("/v1/chat/completions", json=hear_body(target="Spanish", hint="English"))
+    r = client.post("/v1/audio/speech", json={"model": "chatterbox", "input": "Hola a todos.", "voice": "juan"})
+    assert r.status_code == 500 and "English only" in r.json()["error"]["message"]
 
 
 def test_a_bad_voice_dtype_fails_clearly_and_leaves_no_half_loaded_model(monkeypatch, tmp_path):

@@ -29,6 +29,8 @@ REFERENCE_TYPES = (".wav", ".flac", ".mp3")
 REFERENCE_SECONDS = 10.0
 WARM_UP_TEXT = "Hello, can you hear me?"
 VOICE_DTYPES = ("float32", "bfloat16", "float16")
+# multilingual: 23 languages, about real time. turbo: English only, ~2.5x faster (RTF ~0.45 on an RTX 4060).
+VOICE_ENGINES = ("multilingual", "turbo")
 
 
 class Voice(Protocol):
@@ -132,12 +134,16 @@ class ChatterboxVoice:
     def load(self) -> None:
         if self._model is not None:
             return
-        from chatterbox.mtl_tts import ChatterboxMultilingualTTS
-
         if self.settings.voice_dtype not in VOICE_DTYPES:
             raise ValueError(f"VOICE_DTYPE must be one of {', '.join(VOICE_DTYPES)}, not {self.settings.voice_dtype!r}")
+        if self.settings.voice_engine not in VOICE_ENGINES:
+            raise ValueError(f"VOICE_ENGINE must be one of {', '.join(VOICE_ENGINES)}, not {self.settings.voice_engine!r}")
+        if self._turbo:
+            from chatterbox.tts_turbo import ChatterboxTurboTTS as Model
+        else:
+            from chatterbox.mtl_tts import ChatterboxMultilingualTTS as Model
         started = time.perf_counter()
-        model = ChatterboxMultilingualTTS.from_pretrained(device=self.settings.voice_device)
+        model = Model.from_pretrained(device=self.settings.voice_device)
         if self.settings.voice_dtype != "float32":
             import torch
 
@@ -147,8 +153,23 @@ class ChatterboxVoice:
                 torch.cuda.empty_cache()  # hand the float32 copy back to the GPU, or the saving never shows
         self._default = self._cast(model.conds)
         self._model = model  # only once it is complete: a half-loaded model would fail every sentence
-        log.info("Chatterbox ready in %.1f s", time.perf_counter() - started)
+        log.info("Chatterbox %s ready in %.1f s", self.settings.voice_engine, time.perf_counter() - started)
         self._warm_up()
+
+    @property
+    def _turbo(self) -> bool:
+        return self.settings.voice_engine == "turbo"
+
+    def _generate(self, text: str, language: str):
+        """One piece of speech. Call with the lock held and the voice chosen (_use)."""
+        before = self._attention_hooks()
+        try:
+            if self._turbo:  # English only; no CFG or exaggeration
+                return self._model.generate(text)
+            return self._model.generate(text, language_id=language, exaggeration=self.settings.voice_exaggeration,
+                                        cfg_weight=self.settings.voice_cfg_weight)
+        finally:
+            self._drop_hooks_since(before)
 
     def _warm_up(self) -> None:
         """Prepare every voice in voices/ and speak once, so Cicada's first sentence is not the slow one."""
@@ -157,12 +178,7 @@ class ChatterboxVoice:
         with self._lock:
             for name in names:
                 self._use(self.reference(name))
-            before = self._attention_hooks()
-            try:
-                self._model.generate(WARM_UP_TEXT, language_id="en", exaggeration=self.settings.voice_exaggeration,
-                                     cfg_weight=self.settings.voice_cfg_weight)
-            finally:
-                self._drop_hooks_since(before)
+            self._generate(WARM_UP_TEXT, "en")
         log.info("voice warmed up in %.1f s (voices: %s)", time.perf_counter() - started, ", ".join(names) or "none")
 
     def _attention_modules(self) -> list:
@@ -191,8 +207,9 @@ class ChatterboxVoice:
                 setattr(conds.t3, name, value.to(dtype))
         return conds
 
-    @staticmethod
-    def _supported() -> set[str]:
+    def _supported(self) -> set[str]:
+        if self._turbo:
+            return {"en"}
         from chatterbox.mtl_tts import SUPPORTED_LANGUAGES
 
         return set(SUPPORTED_LANGUAGES)
@@ -234,22 +251,17 @@ class ChatterboxVoice:
             log.warning("no voices/%s.wav; using Chatterbox's default voice", voice)
         lang = languages.base(language) or "en"
         if lang not in self._supported():
+            if self._turbo:
+                # Failing before any audio makes the server answer with an error, and Cicada speaks with the
+                # Windows voice instead of reading another language with an English accent.
+                raise ValueError(f"Chatterbox Turbo speaks English only, not {lang!r}")
             log.warning("Chatterbox does not speak %r; using English", lang)
             lang = "en"
         for piece in pieces(text, self.settings.voice_first_piece_chars):
             started = time.perf_counter()
             with self._lock:
                 self._use(ref)
-                before = self._attention_hooks()
-                try:
-                    wav = self._model.generate(
-                        piece,
-                        language_id=lang,
-                        exaggeration=self.settings.voice_exaggeration,
-                        cfg_weight=self.settings.voice_cfg_weight,
-                    )
-                finally:
-                    self._drop_hooks_since(before)
+                wav = self._generate(piece, lang)
             samples = wav.squeeze().detach().cpu().float().numpy()
             log.info("voice: %d chars in %.2f s", len(piece), time.perf_counter() - started)
             yield audio.to_pcm16(audio.resample(samples, int(self._model.sr), audio.SPEAK_RATE))
