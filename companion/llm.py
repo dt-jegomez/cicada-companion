@@ -50,6 +50,18 @@ class Ollama:
     async def close(self) -> None:
         await self.client.aclose()
 
+    async def load(self) -> None:
+        """Load the translation model now: loading it on Cicada's first sentence costs 4-5 s."""
+        started = time.perf_counter()
+        try:
+            r = await self.client.post("/api/generate", json={"model": self.settings.translate_model,
+                                                              "keep_alive": self.settings.ollama_keep_alive})
+            r.raise_for_status()
+            log.info("Ollama %s ready in %.1f s", self.settings.translate_model, time.perf_counter() - started)
+        except httpx.HTTPError as e:
+            log.warning("could not load %s in Ollama yet (%s); the first sentence will load it",
+                        self.settings.translate_model, e)
+
     async def models(self) -> list[str]:
         try:
             r = await self.client.get("/api/tags")

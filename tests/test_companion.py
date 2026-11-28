@@ -82,6 +82,8 @@ def fake_ollama(settings, seen):
             return httpx.Response(200, json={"models": [{"name": "qwen3.5:4b"}]})
         body = json.loads(request.content)
         seen.append(body)
+        if request.url.path == "/api/generate":  # loading the model, no prompt
+            return httpx.Response(200, json={"model": body["model"], "done": True})
         if body["model"] == "missing":
             return httpx.Response(404, json={"error": "model 'missing' not found"})
         system = body["messages"][0]["content"]
@@ -349,6 +351,22 @@ def test_notes_run_one_at_a_time_and_never_hold_up_a_translation():
     assert finished == ["translation", "notes", "notes"]
 
 
+def test_start_up_loads_whisper_and_the_translation_model():
+    settings = Settings(preload=True)
+    seen: list[dict] = []
+    hearer = FakeHearer()
+    hearer.loaded = False
+
+    def load():
+        hearer.loaded = True
+
+    hearer.load = load
+    with TestClient(create_app(settings, hearer, fake_ollama(settings, seen), None)):
+        pass
+    assert hearer.loaded
+    assert seen == [{"model": "qwen3.5:4b", "keep_alive": "30m"}]
+
+
 def test_unknown_model_returns_ollama_status():
     client, _ = make_client()
     r = client.post("/v1/chat/completions", json={"model": "missing", "messages": [{"role": "user", "content": "hi"}]})
@@ -427,24 +445,6 @@ def fake_chatterbox(monkeypatch):
     return calls
 
 
-def speech_wav(path, rate=16000):
-    """2 s of silence, 12 s of 'speech' (a tone) and 3 s of silence."""
-    t = np.arange(12 * rate) / rate
-    x = np.concatenate([np.zeros(2 * rate), 0.3 * np.sin(2 * np.pi * 220 * t), np.zeros(3 * rate)]).astype(np.float32)
-    path.write_bytes(audio.wav_bytes(audio.to_pcm16(x), rate))
-
-
-def test_best_window_trims_silence_and_keeps_ten_seconds_of_speech():
-    from companion.voice import best_window
-
-    rate = 16000
-    x = np.concatenate([np.zeros(2 * rate), np.full(4 * rate, 0.2), np.zeros(rate), np.full(12 * rate, 0.2),
-                        np.zeros(3 * rate)]).astype(np.float32)
-    y = best_window(x, rate)
-    assert len(y) == 10 * rate and float(np.abs(y).min()) > 0.1  # all speech, from the long stretch
-    short = best_window(np.concatenate([np.zeros(rate), np.full(3 * rate, 0.2), np.zeros(rate)]).astype(np.float32), rate)
-    assert len(short) == 3 * rate
-
 def test_first_piece_is_cut_at_an_early_clause():
     from companion.voice import pieces
 
@@ -471,6 +471,24 @@ def test_short_or_unspaced_first_sentences_are_left_whole():
     long = "Today I want to review the third quarter budget and confirm the report to Lucia on Friday."
     assert pieces(long, 0) == [long]
 
+
+def speech_wav(path, rate=16000):
+    """2 s of silence, 12 s of 'speech' (a tone) and 3 s of silence."""
+    t = np.arange(12 * rate) / rate
+    x = np.concatenate([np.zeros(2 * rate), 0.3 * np.sin(2 * np.pi * 220 * t), np.zeros(3 * rate)]).astype(np.float32)
+    path.write_bytes(audio.wav_bytes(audio.to_pcm16(x), rate))
+
+
+def test_best_window_trims_silence_and_keeps_ten_seconds_of_speech():
+    from companion.voice import best_window
+
+    rate = 16000
+    x = np.concatenate([np.zeros(2 * rate), np.full(4 * rate, 0.2), np.zeros(rate), np.full(12 * rate, 0.2),
+                        np.zeros(3 * rate)]).astype(np.float32)
+    y = best_window(x, rate)
+    assert len(y) == 10 * rate and float(np.abs(y).min()) > 0.1  # all speech, from the long stretch
+    short = best_window(np.concatenate([np.zeros(rate), np.full(3 * rate, 0.2), np.zeros(rate)]).astype(np.float32), rate)
+    assert len(short) == 3 * rate
 
 
 def test_chatterbox_voice_prepares_the_reference_once(monkeypatch, tmp_path):

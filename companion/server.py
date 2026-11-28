@@ -44,6 +44,7 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
                     await asyncio.to_thread(voice.load)
                 except Exception as e:  # noqa: BLE001
                     log.error("voice model failed to load: %s. Cicada will use the Windows voice.", e)
+            await llm.load()
         base = f"http://{settings.host}:{settings.port}/v1"
         log.info("ready. In Cicada > Settings > AI Service > Other (OpenAI-compatible) use %s", base)
         yield
