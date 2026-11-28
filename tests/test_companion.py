@@ -870,3 +870,5 @@ def test_speech_without_voice_is_404_so_cicada_uses_windows_voice():
     client, _ = make_client()
     r = client.post("/v1/audio/speech", json={"input": "Hello", "voice": "juan"})
     assert r.status_code == 404
+    assert looks_english("My name is Juan Eduardo Gómez.")  # seen in a real call: names keep their accents
+    assert not looks_english("Mi nombre es Juan y estoy muy bien, gracias por la invitación.")

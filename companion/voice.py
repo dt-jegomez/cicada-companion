@@ -19,6 +19,7 @@ import numpy as np
 
 from . import audio, languages
 from .config import Settings
+from .translation import capitalized_mid_sentence
 
 log = logging.getLogger("companion.voice")
 
@@ -95,7 +96,10 @@ def looks_english(text: str) -> bool:
     scripts are not Latin. A rough test, but enough to keep Turbo from reading Spanish with an English accent."""
     if "¿" in text or "¡" in text:
         return False
-    letters = [c for c in text if c.isalpha()]
+    # Names keep their accents in English ("My name is Juan Gómez"), so capitalized words in the middle of a
+    # sentence do not count; the first word of a sentence ("Mañana ...") does.
+    names = set(capitalized_mid_sentence(text))
+    letters = [c for w in re.findall(r"\w+", text) if w not in names for c in w if c.isalpha()]
     return not letters or sum(not c.isascii() for c in letters) <= len(letters) * 0.02
 
 

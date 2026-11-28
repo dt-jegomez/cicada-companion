@@ -1,4 +1,4 @@
-"""Translation with OPUS-MT (Helsinki-NLP, Apache-2.0) on CTranslate2: one small model per language pair.
+﻿"""Translation with OPUS-MT (Helsinki-NLP, Apache-2.0) on CTranslate2: one small model per language pair.
 
 A dedicated translation model is all the conversation needs once the meeting notes are off: ~76 MB per direction
 (int8), 70-200 ms per sentence on the CPU, and no GPU memory, so Whisper and the cloned voice keep the whole card.
@@ -29,24 +29,24 @@ TOKENIZERS = ("source.spm", "target.spm")
 
 
 def fold(text: str) -> str:
-    """Lucía -> Lucia, Andrés -> Andres."""
+    """LucÃ­a -> Lucia, AndrÃ©s -> Andres."""
     return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
 
 
 _WORD = re.compile(r"\w+", re.UNICODE)
-_SENTENCE_START = re.compile(r"(?:^|[.!?¿¡:]\s*)$")
+_SENTENCE_START = re.compile(r"(?:^|[.!?Â¿Â¡:]\s*)$")
 
 
-def _capitalized_mid_sentence(text: str) -> list[str]:
-    """Words that start with a capital where a sentence does not start: names, not 'Está' opening a sentence."""
+def capitalized_mid_sentence(text: str) -> list[str]:
+    """Words that start with a capital where a sentence does not start: names, not 'EstÃ¡' opening a sentence."""
     return [m.group(0) for m in _WORD.finditer(text)
             if m.group(0)[:1].isupper() and not _SENTENCE_START.search(text[:m.start()])]
 
 
 def restore_names(source: str, translation: str, names: list[str] = ()) -> str:
-    """OPUS-MT drops accents from names it copies (Lucía -> Lucia). Put back the spelling of Cicada's names and
+    """OPUS-MT drops accents from names it copies (LucÃ­a -> Lucia). Put back the spelling of Cicada's names and
     of capitalized words in the middle of a source sentence that came out without their accents."""
-    wanted = {fold(w): w for w in [*names, *_capitalized_mid_sentence(source)] if fold(w) != w}
+    wanted = {fold(w): w for w in [*names, *capitalized_mid_sentence(source)] if fold(w) != w}
     if not wanted:
         return translation
     return _WORD.sub(lambda m: wanted.get(m.group(0), m.group(0)), translation)
@@ -97,7 +97,7 @@ class OpusMT:
 
             folder = Path(self.settings.models_dir) / f"opus-mt-{pair}"
             if not (folder / "model.bin").is_file():
-                log.info("converting OPUS-MT %s (first use, ~1 minute)…", pair)
+                log.info("converting OPUS-MT %s (first use, ~1 minute)â€¦", pair)
                 folder.parent.mkdir(parents=True, exist_ok=True)
                 self._convert(pair, folder)
             device = self.settings.opus_mt_device
