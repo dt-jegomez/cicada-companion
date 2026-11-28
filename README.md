@@ -1,0 +1,127 @@
+# Cicada local companion
+
+Servidor local para [Cicada (知了)](https://github.com/wquguru/cicada) en Windows: **escucha, traduce y habla con tu propia voz sin servicios en la nube**. Se conecta a Cicada por la opción **Other (OpenAI-compatible)**, así que no hace falta modificar Cicada.
+
+```
+                 Cicada (Windows)
+                        │  http://127.0.0.1:8765/v1
+                        ▼
+         ┌──────── companion ─────────┐
+ audio ─►│ faster-whisper (GPU)       │─► texto + idioma
+         │ Ollama (qwen3.5:4b)        │─► traducción, actas  (sin "thinking", JSON nativo)
+ texto ─►│ Chatterbox (opcional)      │─► tu voz clonada en inglés ─► VB-Cable ─► la reunión
+         └────────────────────────────┘
+```
+
+Resuelve los tres problemas de usar Cicada solo con Ollama o LM Studio:
+
+| Problema en Cicada | Qué hace el companion |
+|---|---|
+| Listening: *"this service can't hear audio"* | Recibe el audio, lo transcribe con Whisper en tu GPU y lo traduce con Ollama |
+| *"Thinks first"*: el modelo razona y cada frase tarda más | Llama a Ollama con `think: false` |
+| LM Studio: *"doesn't support JSON, so notes can't be written"* | Usa el modo JSON nativo de Ollama |
+| La voz de Windows suena robótica | Habla con tu voz clonada a partir de 10–20 s de grabación |
+
+## Requisitos
+
+- Windows 10/11 con GPU NVIDIA (probado para una RTX 4060 de 8 GB) y drivers recientes.
+- [Python 3.11](https://www.python.org/downloads/) (marca *Add python.exe to PATH* al instalar).
+- [Ollama](https://ollama.com/download) con un modelo local: `ollama pull qwen3.5:4b`.
+- Cicada para Windows y, para la interpretación, VB-Cable (el asistente de Cicada te guía).
+
+## Instalación
+
+En PowerShell, dentro de la carpeta del repositorio:
+
+```powershell
+# Solo escucha + traducción (≈ 1 GB)
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+
+# Con tu voz clonada (≈ 4 GB más: PyTorch con CUDA + Chatterbox)
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Voice
+```
+
+Arranca el servidor y deja la ventana abierta:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1
+```
+
+La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz, Chatterbox (≈ 3 GB). Cuando veas `ready`, está listo. Para comprobarlo desde otra ventana: `scripts\smoke-test.ps1`.
+
+## Configurar Cicada
+
+**Settings › AI Service › Other (OpenAI-compatible)**:
+
+| Sección | Campo | Valor |
+|---|---|---|
+| Translation and notes | URL | `http://127.0.0.1:8765/v1` |
+| | key | *(vacío)* |
+| | Model | `qwen3.5:4b` (el de Ollama) |
+| | Notes | Same service |
+| Listening | Model | `local-hearing` |
+| | URL | *(vacío = same as above)* |
+| Interpreting voice | Model | `chatterbox` |
+| | Voice | `juan` (el nombre de tu archivo en `voices/`) |
+| | URL | *(vacío = same as above)* |
+
+Presiona **Save and check** en cada sección. Luego en **Settings › Interpreting** elige **English** como idioma de destino, y en tu app de reuniones usa **CABLE Output** como micrófono.
+
+> Si Cicada dice que no alcanza `127.0.0.1`, inicia el companion con `COMPANION_HOST=0.0.0.0` en `.env` y usa en Cicada la IP que muestra `ipconfig` (por ejemplo `http://172.24.128.1:8765/v1`). Con `0.0.0.0` otros equipos de tu red también pueden usarlo.
+
+## Tu voz
+
+1. Graba 10–20 segundos hablando con naturalidad, sin ruido ni música. Puede ser en español: el modelo habla inglés con tu voz.
+2. Guárdalo como `voices\juan.wav` (también sirve `.flac` o `.mp3`).
+3. En Cicada, **Interpreting voice › Voice**: `juan`.
+
+La carpeta `voices/` está en `.gitignore`: tu voz nunca se sube al repositorio.
+
+Ajustes en `.env`: `VOICE_CFG_WEIGHT=0.3` si la voz va muy rápida; `0` reduce el acento del idioma de la muestra.
+
+## Memoria de video (8 GB)
+
+Todo junto ocupa más o menos: Whisper large-v3-turbo ≈ 2 GB, `qwen3.5:4b` ≈ 3–4 GB, Chatterbox ≈ 3 GB. Con la voz activada queda muy justo. Si algo se pone lento o falla por memoria, en este orden:
+
+1. `WHISPER_COMPUTE_TYPE=int8_float16` (Whisper en ≈ 1 GB, casi la misma calidad).
+2. Bajar el contexto de Ollama a 4k–8k en su configuración.
+3. `WHISPER_MODEL=small` (más rápido, entiende peor).
+4. `VOICE_DEVICE=cpu` (la voz tarda varios segundos más).
+
+Mira el uso con `nvidia-smi` y `ollama ps` (la columna PROCESSOR debe decir `100% GPU`).
+
+## Solución de problemas
+
+| Síntoma | Causa probable y arreglo |
+|---|---|
+| `Whisper could not start on cuda… Falling back to CPU` | Faltan cuBLAS/cuDNN. Reinstala con `scripts\install.ps1`; si persiste, instala el [CUDA Toolkit 12](https://developer.nvidia.com/cuda-downloads) |
+| Cicada: *can't hear audio* | Listening › Model debe ser exactamente `local-hearing` y el companion debe estar corriendo |
+| Cicada: timeout en la primera frase | Espera a ver `ready` en la ventana del companion antes de usar Cicada |
+| Traducciones lentas | Revisa que Ollama esté en GPU (`ollama ps`) y que la línea `hear …` del log muestre el tiempo de `translate` |
+| La voz no suena | Sin `VOICE_ENABLED=true` el companion responde 404 y Cicada usa la voz de Windows. Revisa el log |
+
+Inicia con `scripts\start.ps1 -Debug` para ver más detalle.
+
+## Cómo funciona
+
+Formatos tomados del código de Cicada para Windows (`windows/src/Cicada.Core/Translator.cs`, `Ling.cs`, `AIProviders.cs`):
+
+- **Escucha** (`POST /v1/chat/completions` con audio): Cicada envía un WAV de 16 kHz en una parte `input_audio` y pide tres líneas `LANG / ORIGINAL / TRANSLATION`. El companion transcribe con Whisper, usa la pista de idioma de Cicada cuando Whisper duda, traduce con Ollama y responde en ese formato. Silencio → `ORIGINAL: NONE`.
+- **Texto** (`POST /v1/chat/completions` sin audio): se reenvía a `/api/chat` de Ollama con `think: false` y `format: json` cuando Cicada pide JSON.
+- **Voz** (`POST /v1/audio/speech`): genera frase por frase y devuelve PCM de 24 kHz en streaming, que es lo que Cicada reproduce.
+- **Modelos** (`GET /v1/models`): marca `local-hearing` con `input_modalities: ["audio", "text"]`, que es como Cicada decide qué modelo puede escuchar.
+
+## Desarrollo
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest
+```
+
+Los tests no necesitan GPU, Whisper ni Ollama: usan dobles de prueba con los mismos mensajes que envía Cicada.
+
+## Licencias
+
+Este proyecto: MIT. Componentes: faster-whisper (MIT), modelos Whisper de OpenAI (MIT), Chatterbox (MIT), Ollama (MIT). El modelo de Ollama que elijas tiene su propia licencia; revísala si lo usas con clientes.
+
+Cicada es de [@wquguru](https://github.com/wquguru) (Apache-2.0); este proyecto no está afiliado.

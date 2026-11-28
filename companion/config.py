@@ -1,0 +1,99 @@
+"""Settings, read from environment variables or a `.env` file next to where you start the server."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def load_dotenv(path: Path) -> None:
+    """Minimal .env reader: KEY=VALUE lines, # comments. Real environment variables win."""
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+def _str(name: str, default: str) -> str:
+    value = os.environ.get(name, "").strip()
+    return value or default
+
+
+def _int(name: str, default: int) -> int:
+    value = os.environ.get(name, "").strip()
+    return int(value) if value else default
+
+
+def _float(name: str, default: float) -> float:
+    value = os.environ.get(name, "").strip()
+    return float(value) if value else default
+
+
+def _bool(name: str, default: bool) -> bool:
+    value = os.environ.get(name, "").strip().lower()
+    if not value:
+        return default
+    return value in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    # Where this server listens. Keep 127.0.0.1 unless Cicada runs on another machine.
+    host: str = "127.0.0.1"
+    port: int = 8765
+
+    # Ollama: translation, notes and everything Cicada sends as text.
+    ollama_url: str = "http://127.0.0.1:11434"
+    translate_model: str = "qwen3.5:4b"
+    ollama_keep_alive: str = "30m"
+    ollama_num_ctx: int = 0  # 0 = Ollama's own setting
+
+    # Listening (speech to text) with faster-whisper.
+    hear_model_id: str = "local-hearing"  # the name you type in Cicada's Listening > Model
+    whisper_model: str = "large-v3-turbo"
+    whisper_device: str = "cuda"
+    whisper_compute_type: str = "float16"
+    whisper_beam_size: int = 1
+
+    # Interpreting voice (text to speech, with voice cloning). Off until you install the extra.
+    voice_enabled: bool = False
+    voice_model_id: str = "chatterbox"
+    voice_device: str = "cuda"
+    voices_dir: Path = Path("voices")
+    voice_language: str = ""  # empty = the language Cicada last translated into
+    voice_cfg_weight: float = 0.5
+    voice_exaggeration: float = 0.5
+
+    preload: bool = True  # load the models at start-up so the first request does not time out
+
+    @classmethod
+    def from_env(cls, env_file: Path | None = Path(".env")) -> "Settings":
+        if env_file is not None:
+            load_dotenv(env_file)
+        d = cls()
+        return cls(
+            host=_str("COMPANION_HOST", d.host),
+            port=_int("COMPANION_PORT", d.port),
+            ollama_url=_str("OLLAMA_URL", d.ollama_url).rstrip("/"),
+            translate_model=_str("TRANSLATE_MODEL", d.translate_model),
+            ollama_keep_alive=_str("OLLAMA_KEEP_ALIVE", d.ollama_keep_alive),
+            ollama_num_ctx=_int("OLLAMA_NUM_CTX", d.ollama_num_ctx),
+            hear_model_id=_str("HEAR_MODEL_ID", d.hear_model_id),
+            whisper_model=_str("WHISPER_MODEL", d.whisper_model),
+            whisper_device=_str("WHISPER_DEVICE", d.whisper_device),
+            whisper_compute_type=_str("WHISPER_COMPUTE_TYPE", d.whisper_compute_type),
+            whisper_beam_size=_int("WHISPER_BEAM_SIZE", d.whisper_beam_size),
+            voice_enabled=_bool("VOICE_ENABLED", d.voice_enabled),
+            voice_model_id=_str("VOICE_MODEL_ID", d.voice_model_id),
+            voice_device=_str("VOICE_DEVICE", d.voice_device),
+            voices_dir=Path(_str("VOICES_DIR", str(d.voices_dir))),
+            voice_language=_str("VOICE_LANGUAGE", d.voice_language),
+            voice_cfg_weight=_float("VOICE_CFG_WEIGHT", d.voice_cfg_weight),
+            voice_exaggeration=_float("VOICE_EXAGGERATION", d.voice_exaggeration),
+            preload=_bool("PRELOAD", d.preload),
+        )

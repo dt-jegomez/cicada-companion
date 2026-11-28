@@ -1,0 +1,4 @@
+# Your cloned voice (optional). Install PyTorch with CUDA FIRST, or pip installs the CPU-only build:
+#   pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+# scripts\install.ps1 -Voice does both steps for you.
+chatterbox-tts>=0.1.7
