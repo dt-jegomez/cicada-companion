@@ -53,6 +53,9 @@ class Settings:
     translate_model: str = "qwen3.5:4b"
     ollama_keep_alive: str = "30m"
     ollama_num_ctx: int = 0  # 0 = Ollama's own setting
+    # Cicada asks for meeting notes every 45 s and cannot turn them off. False answers them at once with empty
+    # notes, so the GPU stays free for the conversation (listening, translation and your voice).
+    notes_enabled: bool = True
 
     # Listening (speech to text) with faster-whisper.
     hear_model_id: str = "local-hearing"  # the name you type in Cicada's Listening > Model
@@ -87,6 +90,7 @@ class Settings:
             translate_model=_str("TRANSLATE_MODEL", d.translate_model),
             ollama_keep_alive=_str("OLLAMA_KEEP_ALIVE", d.ollama_keep_alive),
             ollama_num_ctx=_int("OLLAMA_NUM_CTX", d.ollama_num_ctx),
+            notes_enabled=_bool("NOTES_ENABLED", d.notes_enabled),
             hear_model_id=_str("HEAR_MODEL_ID", d.hear_model_id),
             whisper_model=_str("WHISPER_MODEL", d.whisper_model),
             whisper_device=_str("WHISPER_DEVICE", d.whisper_device),

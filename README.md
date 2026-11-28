@@ -110,6 +110,12 @@ Para ver el uso: `nvidia-smi` y `ollama ps`.
 
 ## Latencia
 
+### Si las actas no te interesan
+
+Cicada escribe actas (notas de la reunión: temas, decisiones, tareas) cada 45 s y no tiene opción para apagarlas. Cada acta ocupa Ollama y la GPU durante 7–17 s. Con `NOTES_ENABLED=false` en `.env`, el companion le contesta a Cicada al instante con un acta vacía (un "—") sin llamar a Ollama, y toda la GPU queda para la conversación: escuchar, traducir y tu voz. Cicada no muestra error; la ventana de notas solo dice "—". La lista de nombres que Cicada saca de las actas para corregir la transcripción también queda vacía.
+
+### Con actas
+
 Durante la reunión, Cicada actualiza las actas con pedidos grandes: unos 2000 tokens de entrada y hasta 6000 de salida, que tardan 7–17 s. Si Ollama atiende de a un pedido, tu frase espera a que termine el acta. El companion reconoce esos pedidos (`max_tokens` ≥ 2000), deja pasar **una sola acta a la vez** y, con `OLLAMA_NUM_PARALLEL=2`, siempre queda un lugar libre para traducir. Cada acta deja en el log una línea `notes …s`.
 
 Medido en una RTX 4060 de 8 GB con `scripts\contention.py` (frase de 8 s, un acta de 2400 tokens en curso):

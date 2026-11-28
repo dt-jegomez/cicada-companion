@@ -25,6 +25,9 @@ BACKGROUND_MIN_TOKENS = 2000
 # during its first 40 s; it always starts by 50 s, so its last run (7-17 s on an 8 GB GPU) still ends in time.
 NOTES_CANCELLABLE_FOR = 40.0
 NOTES_START_BY = 50.0
+# What Cicada gets when notes are off. Notes.cs drops notes with no summary and no topics ("failed" banner) and
+# checks they are written in the notes language; a dash is neither empty nor in any language, so it passes.
+NO_NOTES = '{"title": "", "summary": "—", "topics": [], "terms": []}'
 
 
 def max_tokens_of(body: dict) -> int:
@@ -110,6 +113,8 @@ class Ollama:
     async def complete(self, body: dict) -> dict:
         """An OpenAI chat request (text only) answered by Ollama, in OpenAI shape."""
         model = str(body.get("model") or self.settings.translate_model)
+        if is_background(body) and not self.settings.notes_enabled:
+            return protocol.chat_completion(model, NO_NOTES)
         messages = [
             {"role": m.get("role", "user"), "content": protocol.text_of(m.get("content"))}
             for m in body.get("messages") or [] if isinstance(m, dict)

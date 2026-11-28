@@ -476,6 +476,22 @@ def test_with_the_voice_on_notes_take_turns_with_it():
     assert plain.turns is None
 
 
+def test_notes_off_answers_at_once_with_notes_cicada_keeps():
+    settings = Settings(preload=False, notes_enabled=False)
+    seen: list[dict] = []
+    client = TestClient(create_app(settings, FakeHearer(), fake_ollama(settings, seen), None))
+    r = client.post("/v1/chat/completions", json={
+        "model": "qwen3.5:4b", "max_tokens": 6000, "response_format": {"type": "json_object"},
+        "messages": [{"role": "system", "content": "You keep live meeting notes..."},
+                     {"role": "user", "content": "Update the notes. Write them in Spanish."}]})
+    notes = json.loads(r.json()["choices"][0]["message"]["content"])
+    assert seen == []  # Ollama is never asked
+    # Notes.cs: not empty (summary or topics), and no letters, so it counts as written in any language
+    assert notes["summary"] and not any(c.isalpha() for c in notes["summary"]) and notes["topics"] == []
+    client.post("/v1/chat/completions", json=hear_body())
+    assert len(seen) == 1  # translations still go to Ollama
+
+
 def test_unknown_model_returns_ollama_status():
     client, _ = make_client()
     r = client.post("/v1/chat/completions", json={"model": "missing", "messages": [{"role": "user", "content": "hi"}]})
