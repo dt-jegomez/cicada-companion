@@ -104,7 +104,7 @@ WHISPER_COMPUTE_TYPE=int8_float16
 VOICE_DTYPE=bfloat16
 ```
 
-Chatterbox genera más o menos a tiempo real: una frase de 3 s tarda ≈ 3,5 s en estar lista. La voz en CPU no sirve para interpretar. Otras palancas, si hace falta más memoria: `WHISPER_MODEL=small` (entiende peor) o un modelo de Ollama más chico.
+Chatterbox genera más o menos a tiempo real: una frase de 3 s tarda ≈ 3,5 s en estar lista, y solo empieza a sonar cuando el trozo está completo. Por eso el companion corta la primera oración en una cláusula de ~40 caracteres (`VOICE_FIRST_PIECE_CHARS`) y genera el resto mientras ese trozo suena: la sala te escucha antes, a cambio de alguna pausa entre trozos. `scripts\interpret-bench.py` mide cuándo empieza a escucharte la sala después de soltar la tecla. La voz en CPU no sirve para interpretar. Otras palancas, si hace falta más memoria: `WHISPER_MODEL=small` (entiende peor) o un modelo de Ollama más chico.
 
 Para ver el uso: `nvidia-smi` y `ollama ps`.
 

@@ -70,6 +70,7 @@ class Settings:
     voice_language: str = ""  # empty = the language Cicada last translated into
     voice_cfg_weight: float = 0.5
     voice_exaggeration: float = 0.5
+    voice_first_piece_chars: int = 40  # the first sentence is cut near here so the room hears you sooner; 0 = off
 
     preload: bool = True  # load the models at start-up so the first request does not time out
 
@@ -98,5 +99,6 @@ class Settings:
             voice_language=_str("VOICE_LANGUAGE", d.voice_language),
             voice_cfg_weight=_float("VOICE_CFG_WEIGHT", d.voice_cfg_weight),
             voice_exaggeration=_float("VOICE_EXAGGERATION", d.voice_exaggeration),
+            voice_first_piece_chars=_int("VOICE_FIRST_PIECE_CHARS", d.voice_first_piece_chars),
             preload=_bool("PRELOAD", d.preload),
         )

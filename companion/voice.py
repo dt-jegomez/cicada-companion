@@ -58,6 +58,36 @@ def sentences(text: str) -> list[str]:
     return final
 
 
+# Chatterbox speaks at about real time and only starts once a whole piece is made, so the room waits for the
+# entire first piece. Cutting the first sentence after a short clause lets it start ~2.5 s in; the rest is
+# made while that plays.
+_CLAUSE_END = re.compile(r"[,;:—–]$")
+_CLAUSE_START = re.compile(r"^(and|but|so|because|which|that|then|or|while|when|y|pero|que|porque|cuando)$", re.I)
+MIN_WORDS = 4  # shorter pieces come out rushed or clipped
+
+
+def first_piece_split(sentence: str, target: int) -> tuple[str, str] | None:
+    """Cut a sentence into a short head of about `target` characters and the rest, at a clause boundary if
+    there is one near the start, else at the word nearest `target`. None when it is short enough already."""
+    words = sentence.split(" ")
+    if target <= 0 or len(sentence) < target * 1.6 or len(words) < 2 * MIN_WORDS:
+        return None
+    cuts = range(MIN_WORDS, len(words) - MIN_WORDS + 1)  # head = words[:i], both sides >= MIN_WORDS words
+    length = {i: len(" ".join(words[:i])) for i in cuts}
+    clauses = [i for i in cuts if target / 2 <= length[i] <= target * 1.75
+               and (_CLAUSE_END.search(words[i - 1]) or _CLAUSE_START.match(words[i]))]
+    i = clauses[0] if clauses else min(cuts, key=lambda i: abs(length[i] - target))
+    return " ".join(words[:i]), " ".join(words[i:])
+
+
+def pieces(text: str, first_chars: int) -> list[str]:
+    """What the voice says, one piece at a time: sentences, with a short first piece."""
+    out = sentences(text)
+    if out and (split := first_piece_split(out[0], first_chars)):
+        out[:1] = list(split)
+    return out
+
+
 def best_window(x: np.ndarray, rate: int, seconds: float = REFERENCE_SECONDS) -> np.ndarray:
     """The `seconds` of `x` with the most speech, without silence at either edge."""
     hop = max(1, rate // 50)  # 20 ms frames
@@ -188,7 +218,7 @@ class ChatterboxVoice:
         if lang not in self._supported():
             log.warning("Chatterbox does not speak %r; using English", lang)
             lang = "en"
-        for piece in sentences(text):
+        for piece in pieces(text, self.settings.voice_first_piece_chars):
             started = time.perf_counter()
             with self._lock:
                 self._use(ref)

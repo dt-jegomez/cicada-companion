@@ -445,6 +445,33 @@ def test_best_window_trims_silence_and_keeps_ten_seconds_of_speech():
     short = best_window(np.concatenate([np.zeros(rate), np.full(3 * rate, 0.2), np.zeros(rate)]).astype(np.float32), rate)
     assert len(short) == 3 * rate
 
+def test_first_piece_is_cut_at_an_early_clause():
+    from companion.voice import pieces
+
+    text = ("Today I want to review the third quarter budget, and confirm that we send the report to Lucia on Friday. "
+            "Any questions?")
+    assert pieces(text, 40) == ["Today I want to review the third quarter budget,",
+                                "and confirm that we send the report to Lucia on Friday.", "Any questions?"]
+
+
+def test_first_piece_without_punctuation_is_cut_near_the_target():
+    from companion.voice import pieces
+
+    text = "I embrace you in fervent desire to see you and receive you in the morning with all the team"
+    head, tail = pieces(text, 40)
+    assert head == "I embrace you in fervent desire to see you" and tail.startswith("and receive")
+
+
+def test_short_or_unspaced_first_sentences_are_left_whole():
+    from companion.voice import pieces
+
+    assert pieces("Thanks, see you on Monday.", 40) == ["Thanks, see you on Monday."]
+    assert pieces("我们周五之前把报告发给露西亚然后一起检查预算和第三季度的数字。", 40) == [
+        "我们周五之前把报告发给露西亚然后一起检查预算和第三季度的数字。"]
+    long = "Today I want to review the third quarter budget and confirm the report to Lucia on Friday."
+    assert pieces(long, 0) == [long]
+
+
 
 def test_chatterbox_voice_prepares_the_reference_once(monkeypatch, tmp_path):
     from companion.voice import ChatterboxVoice
