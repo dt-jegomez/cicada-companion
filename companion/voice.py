@@ -90,6 +90,15 @@ def pieces(text: str, first_chars: int) -> list[str]:
     return out
 
 
+def looks_english(text: str) -> bool:
+    """English is written in plain ASCII letters; Spanish, French, German... mark theirs (ñ, á, ü, ¿, ¡) and other
+    scripts are not Latin. A rough test, but enough to keep Turbo from reading Spanish with an English accent."""
+    if "¿" in text or "¡" in text:
+        return False
+    letters = [c for c in text if c.isalpha()]
+    return not letters or sum(not c.isascii() for c in letters) <= len(letters) * 0.02
+
+
 def best_window(x: np.ndarray, rate: int, seconds: float = REFERENCE_SECONDS) -> np.ndarray:
     """The `seconds` of `x` with the most speech, without silence at either edge."""
     hop = max(1, rate // 50)  # 20 ms frames
@@ -250,11 +259,15 @@ class ChatterboxVoice:
         if voice and ref is None:
             log.warning("no voices/%s.wav; using Chatterbox's default voice", voice)
         lang = languages.base(language) or "en"
-        if lang not in self._supported():
-            if self._turbo:
+        if self._turbo:
+            # `language` is the last target Cicada asked for, which the subtitles of the others also set, so it can
+            # say Spanish while you are being interpreted into English. Turbo speaks English only: judge the text.
+            if not looks_english(text):
                 # Failing before any audio makes the server answer with an error, and Cicada speaks with the
                 # Windows voice instead of reading another language with an English accent.
-                raise ValueError(f"Chatterbox Turbo speaks English only, not {lang!r}")
+                raise ValueError("Chatterbox Turbo speaks English only, and this text is not English")
+            lang = "en"
+        elif lang not in self._supported():
             log.warning("Chatterbox does not speak %r; using English", lang)
             lang = "en"
         for piece in pieces(text, self.settings.voice_first_piece_chars):

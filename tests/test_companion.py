@@ -709,17 +709,30 @@ def test_turbo_speaks_english_with_the_prepared_voice(monkeypatch, tmp_path):
     assert spoken[-1][2].startswith("conds of juan") and len(chunks) == 2
 
 
-def test_turbo_refuses_other_languages_so_cicada_uses_the_windows_voice(monkeypatch, tmp_path):
+def test_turbo_speaks_english_even_after_spanish_subtitles(monkeypatch, tmp_path):
     from companion.voice import ChatterboxVoice
 
     fake_chatterbox(monkeypatch)
     settings = Settings(preload=False, voices_dir=tmp_path, voice_engine="turbo")
     client = TestClient(create_app(settings, FakeHearer(), fake_ollama(settings, []), ChatterboxVoice(settings)))
-    r = client.post("/v1/audio/speech", json={"model": "chatterbox", "input": "Hola a todos.", "voice": "juan"})
-    assert r.status_code == 200  # no target known yet: English
+    # The others' speech is subtitled into Spanish, which sets Cicada's last target to Spanish...
     client.post("/v1/chat/completions", json=hear_body(target="Spanish", hint="English"))
-    r = client.post("/v1/audio/speech", json={"model": "chatterbox", "input": "Hola a todos.", "voice": "juan"})
+    # ...but what you say is interpreted into English, and that must still come out in your voice.
+    r = client.post("/v1/audio/speech", json={"model": "chatterbox", "input": "Hello everyone, see you on Friday.",
+                                              "voice": "juan"})
+    assert r.status_code == 200
+
+
+def test_turbo_refuses_text_that_is_not_english_so_cicada_uses_the_windows_voice(monkeypatch, tmp_path):
+    from companion.voice import ChatterboxVoice, looks_english
+
+    fake_chatterbox(monkeypatch)
+    settings = Settings(preload=False, voices_dir=tmp_path, voice_engine="turbo")
+    client = TestClient(create_app(settings, FakeHearer(), fake_ollama(settings, []), ChatterboxVoice(settings)))
+    r = client.post("/v1/audio/speech", json={"model": "chatterbox", "input": "¿Cómo están todos?", "voice": "juan"})
     assert r.status_code == 500 and "English only" in r.json()["error"]["message"]
+    assert looks_english("We'll send Lucia the Q3 report at 3:00 p.m.")
+    assert not looks_english("Mañana enviamos el reporte") and not looks_english("我们周五发报告")
 
 
 def test_a_bad_voice_dtype_fails_clearly_and_leaves_no_half_loaded_model(monkeypatch, tmp_path):
