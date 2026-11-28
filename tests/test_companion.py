@@ -468,6 +468,32 @@ def test_chatterbox_voice_prepares_the_reference_once(monkeypatch, tmp_path):
     assert voice.names() == ["juan"]
 
 
+def test_voice_conditioning_follows_the_t3_dtype():
+    import types
+
+    torch = __import__("pytest").importorskip("torch")
+    from companion.voice import ChatterboxVoice
+
+    t3 = types.SimpleNamespace(speaker_emb=torch.zeros(1, 256), cond_prompt_speech_tokens=torch.zeros(1, 150, dtype=torch.long))
+    conds = ChatterboxVoice(Settings(voice_dtype="bfloat16"))._cast(types.SimpleNamespace(t3=t3))
+    assert conds.t3.speaker_emb.dtype == torch.bfloat16
+    assert conds.t3.cond_prompt_speech_tokens.dtype == torch.long  # token ids stay integers
+    same = types.SimpleNamespace(t3=types.SimpleNamespace(speaker_emb=torch.zeros(1)))
+    assert ChatterboxVoice(Settings())._cast(same).t3.speaker_emb.dtype == torch.float32
+
+
+def test_a_bad_voice_dtype_fails_clearly_and_leaves_no_half_loaded_model(monkeypatch, tmp_path):
+    import pytest
+
+    from companion.voice import ChatterboxVoice
+
+    fake_chatterbox(monkeypatch)
+    voice = ChatterboxVoice(Settings(voices_dir=tmp_path, voice_dtype="bfloat16,float16"))
+    with pytest.raises(ValueError, match="VOICE_DTYPE"):
+        voice.load()
+    assert voice._model is None
+
+
 def test_chatterbox_voice_falls_back_to_english_and_the_built_in_voice(monkeypatch, tmp_path):
     from companion.voice import ChatterboxVoice
 

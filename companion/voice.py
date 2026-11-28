@@ -28,6 +28,7 @@ REFERENCE_TYPES = (".wav", ".flac", ".mp3")
 # Chatterbox only reads the first 10 s of a reference (6 s for its speech tokens), so give it the best 10 s.
 REFERENCE_SECONDS = 10.0
 WARM_UP_TEXT = "Hello, can you hear me?"
+VOICE_DTYPES = ("float32", "bfloat16", "float16")
 
 
 class Voice(Protocol):
@@ -103,9 +104,18 @@ class ChatterboxVoice:
             return
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
+        if self.settings.voice_dtype not in VOICE_DTYPES:
+            raise ValueError(f"VOICE_DTYPE must be one of {', '.join(VOICE_DTYPES)}, not {self.settings.voice_dtype!r}")
         started = time.perf_counter()
         model = ChatterboxMultilingualTTS.from_pretrained(device=self.settings.voice_device)
-        self._default = model.conds
+        if self.settings.voice_dtype != "float32":
+            import torch
+
+            # T3, the 0.5B model that writes the speech tokens, is most of Chatterbox's memory.
+            model.t3.to(dtype=getattr(torch, self.settings.voice_dtype))
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()  # hand the float32 copy back to the GPU, or the saving never shows
+        self._default = self._cast(model.conds)
         self._model = model  # only once it is complete: a half-loaded model would fail every sentence
         log.info("Chatterbox ready in %.1f s", time.perf_counter() - started)
         self._warm_up()
@@ -120,6 +130,18 @@ class ChatterboxVoice:
             self._model.generate(WARM_UP_TEXT, language_id="en", exaggeration=self.settings.voice_exaggeration,
                                  cfg_weight=self.settings.voice_cfg_weight)
         log.info("voice warmed up in %.1f s (voices: %s)", time.perf_counter() - started, ", ".join(names) or "none")
+
+    def _cast(self, conds):
+        """T3's conditioning must match T3's dtype once it runs in bfloat16 or float16."""
+        if self.settings.voice_dtype == "float32" or not hasattr(conds, "t3"):
+            return conds
+        import torch
+
+        dtype = getattr(torch, self.settings.voice_dtype)
+        for name, value in vars(conds.t3).items():
+            if torch.is_tensor(value) and value.is_floating_point():
+                setattr(conds.t3, name, value.to(dtype))
+        return conds
 
     @staticmethod
     def _supported() -> set[str]:
@@ -152,7 +174,7 @@ class ChatterboxVoice:
         if key not in self._conds:
             started = time.perf_counter()
             self._model.prepare_conditionals(str(prepared_reference(ref)), exaggeration=self.settings.voice_exaggeration)
-            self._conds[key] = self._model.conds
+            self._conds[key] = self._cast(self._model.conds)
             log.info("voice %s prepared in %.2f s", ref.stem, time.perf_counter() - started)
         self._model.conds = self._conds[key]
 

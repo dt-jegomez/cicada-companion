@@ -87,14 +87,26 @@ Ajustes en `.env`: `VOICE_CFG_WEIGHT=0.3` si la voz va muy rápida; `0` reduce e
 
 ## Memoria de video (8 GB)
 
-Todo junto ocupa más o menos: Whisper large-v3-turbo ≈ 2 GB, `qwen3.5:4b` ≈ 3–4 GB, Chatterbox ≈ 3 GB. Con la voz activada queda muy justo. Si algo se pone lento o falla por memoria, en este orden:
+Cuando la VRAM se llena, Windows pasa parte de la memoria de la GPU a la RAM sin avisar. `ollama ps` sigue diciendo `100% GPU`, pero todo se vuelve varias veces más lento. Medido en una RTX 4060 Laptop de 8 GB, con Whisper large-v3-turbo, `qwen3.5:4b` (`OLLAMA_NUM_PARALLEL=2`) y Chatterbox cargados a la vez:
 
-1. `WHISPER_COMPUTE_TYPE=int8_float16` (Whisper en ≈ 1 GB, casi la misma calidad).
-2. Bajar el contexto de Ollama a 4k–8k en su configuración.
-3. `WHISPER_MODEL=small` (más rápido, entiende peor).
-4. `VOICE_DEVICE=cpu` (la voz tarda varios segundos más).
+| `WHISPER_COMPUTE_TYPE` / `VOICE_DTYPE` | Whisper + voz | Todo cargado | Frase de 8 s (mediana) | Frase durante un acta (mediana) | Voz, frase de 6–7 s |
+|---|---|---|---|---|---|
+| Sin voz (referencia) | 2,1 GB | 7,4 GB | 1,1 s | 1,3–4,9 s | — |
+| `float16` / `float32` (valores por defecto) | 6,0 GB | 7,7 GB | **10,3 s** | 11,0 s | — |
+| `float16` / `bfloat16` | 5,4 GB | 7,7 GB | 3,7 s | 2,6 s | 7,7 s |
+| **`int8_float16` / `bfloat16`** | **4,2 GB** | 7,8 GB | **2,5 s** | **1,9 s** | 9,1 s |
+| `VOICE_DEVICE=cpu` (i9-13900HX) | — | — | — | — | ≈ 6× el largo de la frase |
 
-Mira el uso con `nvidia-smi` y `ollama ps` (la columna PROCESSOR debe decir `100% GPU`).
+Con la voz activada en una tarjeta de 8 GB, usa en `.env`:
+
+```
+WHISPER_COMPUTE_TYPE=int8_float16
+VOICE_DTYPE=bfloat16
+```
+
+Chatterbox genera más o menos a tiempo real: una frase de 3 s tarda ≈ 3,5 s en estar lista. La voz en CPU no sirve para interpretar. Otras palancas, si hace falta más memoria: `WHISPER_MODEL=small` (entiende peor) o un modelo de Ollama más chico.
+
+Para ver el uso: `nvidia-smi` y `ollama ps`.
 
 ## Latencia
 
