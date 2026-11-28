@@ -367,6 +367,115 @@ def test_start_up_loads_whisper_and_the_translation_model():
     assert seen == [{"model": "qwen3.5:4b", "keep_alive": "30m"}]
 
 
+def test_notes_wait_for_the_voice_and_a_quiet_moment():
+    import asyncio
+    import threading
+    import time as clock
+
+    from companion.turns import GpuTurns
+
+    turns = GpuTurns(quiet=0.2, max_wait=5)
+    voice = threading.Thread(target=turns.voice, args=(clock.sleep, 0.2))
+    voice.start()
+    clock.sleep(0.05)
+
+    async def notes():
+        started = clock.perf_counter()
+        async with turns.notes():
+            return clock.perf_counter() - started
+
+    waited = asyncio.run(notes())
+    voice.join()
+    assert waited >= 0.3  # the rest of the voice piece (0.15 s) plus the quiet time (0.2 s)
+
+
+def test_the_voice_waits_for_notes_that_can_no_longer_be_cancelled():
+    import asyncio
+    import threading
+    import time as clock
+
+    from companion.turns import GpuTurns
+
+    turns = GpuTurns(quiet=0, max_wait=5)
+    order: list[str] = []
+
+    async def notes():
+        async with turns.notes(cancellable=False):
+            await asyncio.sleep(0.2)
+            order.append("notes done")
+
+    runner = threading.Thread(target=asyncio.run, args=(notes(),))
+    runner.start()
+    clock.sleep(0.05)
+    turns.voice(order.append, "voice")
+    runner.join()
+    assert order == ["notes done", "voice"]
+
+
+def test_notes_do_not_wait_longer_than_cicada_allows():
+    import asyncio
+    import time as clock
+
+    from companion.turns import GpuTurns
+
+    turns = GpuTurns(quiet=60, max_wait=0.2)
+    turns.voice(lambda: None)  # starts a 60 s quiet period
+
+    async def notes():
+        started = clock.perf_counter()
+        async with turns.notes():
+            return clock.perf_counter() - started
+
+    assert 0.15 <= asyncio.run(notes()) < 1.0
+
+
+def test_speaking_cancels_running_notes_which_run_again_when_quiet():
+    import asyncio
+    import threading
+    import time as clock
+
+    from companion.turns import GpuTurns
+
+    settings = Settings(preload=False)
+    started: list[float] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        started.append(clock.perf_counter())
+        await asyncio.sleep(0.5)  # a notes update
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": '{"ok": true}'},
+                                         "done_reason": "stop", "eval_count": 3})
+
+    llm = Ollama(settings, httpx.AsyncClient(base_url=settings.ollama_url, transport=httpx.MockTransport(handler)))
+    llm.turns = GpuTurns(quiet=0.2)
+    notes = {"model": "qwen3.5:4b", "max_tokens": 6000, "messages": [{"role": "user", "content": "Update the notes."}]}
+    voiced: dict[str, float] = {}
+
+    def speak():
+        clock.sleep(0.15)  # you press the key while the notes run
+        asked = clock.perf_counter()
+        llm.turns.voice(clock.sleep, 0.1)
+        voiced["waited"] = clock.perf_counter() - asked
+        voiced["done"] = clock.perf_counter()
+
+    speaker = threading.Thread(target=speak)
+    speaker.start()
+    reply = asyncio.run(llm.complete(notes))
+    speaker.join()
+    assert voiced["waited"] < 0.2  # the voice did not wait for the notes
+    assert len(started) == 2 and started[1] >= voiced["done"] + 0.15  # re-run after the quiet time
+    assert json.loads(reply["choices"][0]["message"]["content"]) == {"ok": True}
+
+
+def test_with_the_voice_on_notes_take_turns_with_it():
+    settings = Settings(preload=False)
+    llm = fake_ollama(settings, [])
+    create_app(settings, FakeHearer(), llm, FakeVoice())
+    assert llm.turns is not None
+    plain = fake_ollama(settings, [])
+    create_app(settings, FakeHearer(), plain, None)
+    assert plain.turns is None
+
+
 def test_unknown_model_returns_ollama_status():
     client, _ = make_client()
     r = client.post("/v1/chat/completions", json={"model": "missing", "messages": [{"role": "user", "content": "hi"}]})

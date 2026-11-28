@@ -141,12 +141,20 @@ Medido con `scripts\interpret-bench.py`: dices 7 s en español y la sala escucha
 
 **Chatterbox Turbo** (`VOICE_ENGINE=turbo`, solo inglés, MIT) genera a 0,45× tiempo real, en vez de 1,2× como Multilingual. Un trozo corto tarda 0,9 s en vez de 2,5–3,3 s. Si Cicada le pide otro idioma, el companion responde con error y Cicada usa la voz de Windows. La primera vez descarga 3,8 GB.
 
-En una GPU de 8 GB, Whisper large-v3-turbo, `qwen3.5:4b` y Chatterbox no caben juntos de forma estable:
-- Con Multilingual, los tiempos varían entre 4 y 20 s y a veces pasan el límite de 20 s que Cicada le da a la voz.
-- Con Turbo, la interpretación anda bien (≈3 s) **hasta que Cicada escribe un acta**. Mientras Ollama procesa el prompt del acta, la memoria se desborda y todo se traba. En la medición, la voz se detuvo en el token 32 y el acta se canceló a los 110 s.
-- Con Ollama en CPU no se traba, pero las actas saturan la CPU.
+En una GPU de 8 GB, Whisper large-v3-turbo, `qwen3.5:4b` y Chatterbox caben juntos, pero **no mientras Ollama procesa el prompt de un acta y la voz habla al mismo tiempo**. En ese caso Windows pagina la memoria y todo se traba: en una medición, la voz se detuvo en el token 32 y Ollama canceló el acta a los 110 s. Por eso, con la voz activada, **la voz y las actas se turnan en la GPU** (`companion/turns.py`):
+- el acta espera mientras hablas, y unos segundos de silencio después;
+- si hablas mientras se escribe un acta, el companion la cancela y la vuelve a pedir cuando hay silencio. Cicada solo la recibe un poco más tarde, dentro de sus 90 s;
+- las traducciones y Whisper no esperan.
 
-**Para reuniones en vivo, hoy conviene la voz de Windows** (`VOICE_ENABLED=false`, Interpreting voice › Model vacío). Turbo sirve cuando Cicada no está escribiendo actas.
+Peor caso medido con Turbo (el acta empieza 3 s antes de que hables):
+
+| | La sala te escucha | Acta |
+|---|---|---|
+| Sin turnos | se traba (voz detenida, acta cancelada a los 110 s) | — |
+| La voz espera al acta | 4,1–11,8 s | 10–33 s |
+| **El acta se cancela y se repite** | **2,9–6,1 s** | **22–25 s** |
+
+Con Multilingual los tiempos varían entre 4 y 20 s aun sin actas. `qwen3.5:0.8b` no sirve para liberar memoria: dejó 3 de 8 frases sin traducir y confundió quién hacía qué en el acta. **Para tu voz en reuniones, usa `VOICE_ENGINE=turbo`**; la voz de Windows sigue siendo la más rápida (≈1,2–1,5 s).
 
 ## Solución de problemas
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import time
@@ -20,6 +21,10 @@ _THINK = re.compile(r"<think>.*?</think>", re.S)
 # Cicada's meeting notes ask for 6000 tokens with a 90 s timeout (Notes.cs); everything that must feel live
 # (translations, line fixes, checks) asks for at most 600 with a 6-30 s timeout (Translator.cs, Ling.cs).
 BACKGROUND_MIN_TOKENS = 2000
+# Cicada gives notes 90 s. While the voice is on, a notes update waits for quiet and may be cancelled and re-run
+# during its first 40 s; it always starts by 50 s, so its last run (7-17 s on an 8 GB GPU) still ends in time.
+NOTES_CANCELLABLE_FOR = 40.0
+NOTES_START_BY = 50.0
 
 
 def max_tokens_of(body: dict) -> int:
@@ -46,6 +51,7 @@ class Ollama:
         # One background request at a time. With OLLAMA_NUM_PARALLEL=2 that leaves a slot free for
         # translations, so a sentence never waits 10-15 s behind the notes.
         self._background = asyncio.Semaphore(1)
+        self.turns = None  # GpuTurns when the cloned voice is on: notes then wait for the voice
 
     async def close(self) -> None:
         await self.client.aclose()
@@ -109,21 +115,24 @@ class Ollama:
             for m in body.get("messages") or [] if isinstance(m, dict)
         ]
         fmt = body.get("response_format") or {}
-        request = self.chat(
-            model,
-            messages,
-            max_tokens=max_tokens_of(body),
-            temperature=float(body.get("temperature", 0.2)),
-            json_mode=isinstance(fmt, dict) and fmt.get("type") in {"json_object", "json_schema"},
-        )
+
+        def request():
+            return self.chat(
+                model,
+                messages,
+                max_tokens=max_tokens_of(body),
+                temperature=float(body.get("temperature", 0.2)),
+                json_mode=isinstance(fmt, dict) and fmt.get("type") in {"json_object", "json_schema"},
+            )
+
         if is_background(body):
+            started = time.perf_counter()
             async with self._background:
-                started = time.perf_counter()
-                reply = await request
+                reply = await (self._notes_in_turns(request) if self.turns else request())
             log.info("notes %.1fs (%s in / %s out)", time.perf_counter() - started,
                      reply.get("prompt_eval_count"), reply.get("eval_count"))
         else:
-            reply = await request
+            reply = await request()
         content = _THINK.sub("", (reply.get("message") or {}).get("content", "")).strip()
         return protocol.chat_completion(
             model,
@@ -132,6 +141,25 @@ class Ollama:
             prompt_tokens=int(reply.get("prompt_eval_count") or 0),
             completion_tokens=int(reply.get("eval_count") or 0),
         )
+
+    async def _notes_in_turns(self, request) -> dict:
+        """Run a notes request on the GPU's notes turn; when the voice needs the GPU, cancel it and ask again
+        once it is quiet. Late in Cicada's 90 s notes timeout it is no longer cancelled."""
+        started = time.monotonic()
+        while True:
+            elapsed = time.monotonic() - started
+            async with self.turns.notes(cancellable=elapsed < NOTES_CANCELLABLE_FOR,
+                                        max_wait=max(0.0, NOTES_START_BY - elapsed)) as interrupted:
+                task = asyncio.ensure_future(request())
+                stop = asyncio.ensure_future(interrupted.wait())
+                await asyncio.wait({task, stop}, return_when=asyncio.FIRST_COMPLETED)
+                stop.cancel()
+                if task.done():
+                    return task.result()
+                task.cancel()  # closing the HTTP request makes Ollama stop the generation
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+            log.info("notes update paused for the interpreting voice; it will run again when you are quiet")
 
     async def translate(self, text: str, source: str, target: str, names: list[str]) -> str:
         system = (

@@ -21,6 +21,7 @@ from . import audio, languages, protocol
 from .config import Settings
 from .hearing import Hearer
 from .llm import LLMError, Ollama
+from .turns import GpuTurns
 from .voice import Voice
 
 log = logging.getLogger("companion")
@@ -30,8 +31,15 @@ class State:
     last_target: str | None = None  # the language Cicada last asked for; the voice speaks it
 
 
-def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | None) -> FastAPI:
+def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | None,
+               turns: GpuTurns | None = None) -> FastAPI:
     state = State()
+    if voice is not None:
+        turns = turns or GpuTurns()
+        llm.turns = turns  # notes wait while you are being voiced
+
+    def next_piece(chunks: Iterator[bytes]) -> bytes | None:
+        return turns.voice(next, chunks, None) if turns else next(chunks, None)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -130,27 +138,25 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
         language = settings.voice_language or state.last_target or "en"
         chunks = voice.speak(text, body.get("voice"), language)
         try:
-            first = await asyncio.to_thread(next, chunks, None)  # fail with an HTTP error, not a silent 200
+            first = await asyncio.to_thread(next_piece, chunks)  # fail with an HTTP error, not a silent 200
         except Exception as e:  # noqa: BLE001
             log.exception("voice failed")
             return JSONResponse(protocol.error(f"voice failed: {e}"), status_code=500)
         if first is None:
             return JSONResponse(protocol.error("voice produced no audio"), status_code=500)
 
+        async def stream() -> AsyncIterator[bytes]:
+            yield first
+            while (chunk := await asyncio.to_thread(next_piece, chunks)) is not None:
+                yield chunk
+
         if body.get("response_format") == "wav":
-            rest = await asyncio.to_thread(lambda: b"".join(chunks))
-            return Response(audio.wav_bytes(first + rest, audio.SPEAK_RATE), media_type="audio/wav")
-        return StreamingResponse(_stream(first, chunks), media_type="audio/pcm",
-                                 headers={"X-Sample-Rate": str(audio.SPEAK_RATE)})
+            pcm = b"".join([piece async for piece in stream()])
+            return Response(audio.wav_bytes(pcm, audio.SPEAK_RATE), media_type="audio/wav")
+        return StreamingResponse(stream(), media_type="audio/pcm", headers={"X-Sample-Rate": str(audio.SPEAK_RATE)})
 
     return app
 
 
 def _timing(whisper_s: float, translate_s: float) -> str:
     return f"whisper;dur={whisper_s * 1000:.0f}, translate;dur={translate_s * 1000:.0f}"
-
-
-async def _stream(first: bytes, rest: Iterator[bytes]) -> AsyncIterator[bytes]:
-    yield first
-    while (chunk := await asyncio.to_thread(next, rest, None)) is not None:
-        yield chunk
