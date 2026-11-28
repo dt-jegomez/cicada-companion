@@ -132,7 +132,7 @@ Medido con `scripts\interpret-bench.py`: dices 7 s en español y la sala escucha
 
 | Configuración | VRAM | Traducción lista | La sala te escucha (mediana, rango) | Pausas entre trozos |
 |---|---|---|---|---|
-| Voz de Windows (sin voz clonada) | 3,6 GB | ≈ 1,1 s | ≈ 1,2–1,5 s (log de Cicada) | — |
+| Voz de Windows (sin voz clonada) | 5,5 GB | 1,0 s | ≈ 1,2–1,5 s (log de Cicada) | — |
 | Todo en GPU, oración entera | 7,8 GB | 1,2 s | 13,0 s (8,8–21,6) | 0 s |
 | Todo en GPU, primer trozo corto | 7,8 GB | 1–4,5 s | 7,3 s (3,5–9,5) | ≈ 4 s |
 | Ollama en CPU, primer trozo corto | 4,2 GB | 2,1 s | 5,4 s (5,1–5,7) | 3–7 s; con un acta en curso, **15–25 s** |
