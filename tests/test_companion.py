@@ -441,7 +441,7 @@ def test_speaking_cancels_running_notes_which_run_again_when_quiet():
 
     async def handler(request: httpx.Request) -> httpx.Response:
         started.append(clock.perf_counter())
-        await asyncio.sleep(0.5)  # a notes update
+        await asyncio.sleep(2.0)  # a notes update
         return httpx.Response(200, json={"message": {"role": "assistant", "content": '{"ok": true}'},
                                          "done_reason": "stop", "eval_count": 3})
 
@@ -461,7 +461,7 @@ def test_speaking_cancels_running_notes_which_run_again_when_quiet():
     speaker.start()
     reply = asyncio.run(llm.complete(notes))
     speaker.join()
-    assert voiced["waited"] < 0.2  # the voice did not wait for the notes
+    assert voiced["waited"] < 1.0  # the voice did not wait for the 2 s notes update
     assert len(started) == 2 and started[1] >= voiced["done"] + 0.15  # re-run after the quiet time
     assert json.loads(reply["choices"][0]["message"]["content"]) == {"ok": True}
 

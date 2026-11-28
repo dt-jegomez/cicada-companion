@@ -42,10 +42,10 @@ class GpuTurns:
         """Run one piece of speech (blocking; call it from a worker thread)."""
         started = self._clock()
         with self._cond:
-            if self._notes and self._interrupt:
-                self._interrupt()
-                self._interrupt = None
             while self._notes:
+                if self._interrupt:  # checked on every wake-up, not only once
+                    self._interrupt()
+                    self._interrupt = None
                 self._cond.wait()
             self._voicing += 1
         waited = self._clock() - started
@@ -59,7 +59,7 @@ class GpuTurns:
                 self._quiet_until = self._clock() + self.quiet
                 self._cond.notify_all()
 
-    def _take_notes_turn(self, max_wait: float) -> float:
+    def _take_notes_turn(self, max_wait: float, interrupt: Callable[[], None] | None) -> float:
         started = self._clock()
         with self._cond:
             while self._voicing or self._clock() < self._quiet_until:
@@ -67,7 +67,10 @@ class GpuTurns:
                 if left <= 0:
                     break
                 self._cond.wait(timeout=min(left, max(0.05, self._quiet_until - self._clock())))
+            # Both under the same lock: a voice arriving now must find the notes already interruptible.
             self._notes = True
+            self._interrupt = interrupt
+            self._cond.notify_all()
         return self._clock() - started
 
     def _end_notes_turn(self) -> None:
@@ -81,13 +84,12 @@ class GpuTurns:
         """Hold the GPU for one notes request, after waiting at most `max_wait` for the voice. The event is set
         when the voice needs the GPU back: cancel the request and ask again."""
         interrupted = asyncio.Event()
-        waited = await asyncio.to_thread(self._take_notes_turn, self.max_wait if max_wait is None else max_wait)
+        loop = asyncio.get_running_loop()
+        interrupt = (lambda: loop.call_soon_threadsafe(interrupted.set)) if cancellable else None
+        waited = await asyncio.to_thread(self._take_notes_turn, self.max_wait if max_wait is None else max_wait,
+                                         interrupt)
         if waited > 0.5:
             log.info("notes waited %.1f s for the interpreting voice", waited)
-        if cancellable:
-            loop = asyncio.get_running_loop()
-            with self._cond:
-                self._interrupt = lambda: loop.call_soon_threadsafe(interrupted.set)
         try:
             yield interrupted
         finally:
