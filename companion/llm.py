@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+import time
 from typing import Any
 
 import httpx
@@ -14,6 +16,19 @@ from .config import Settings
 log = logging.getLogger("companion.llm")
 
 _THINK = re.compile(r"<think>.*?</think>", re.S)
+
+# Cicada's meeting notes ask for 6000 tokens with a 90 s timeout (Notes.cs); everything that must feel live
+# (translations, line fixes, checks) asks for at most 600 with a 6-30 s timeout (Translator.cs, Ling.cs).
+BACKGROUND_MIN_TOKENS = 2000
+
+
+def max_tokens_of(body: dict) -> int:
+    return int(body.get("max_tokens") or body.get("max_completion_tokens") or 1024)
+
+
+def is_background(body: dict) -> bool:
+    """Long requests that can wait, such as the meeting notes."""
+    return max_tokens_of(body) >= BACKGROUND_MIN_TOKENS
 
 
 class LLMError(Exception):
@@ -28,6 +43,9 @@ class Ollama:
         self.settings = settings
         self.client = client or httpx.AsyncClient(base_url=settings.ollama_url, timeout=httpx.Timeout(120, connect=5))
         self._no_think: set[str] = set()  # models that reject the "think" flag
+        # One background request at a time. With OLLAMA_NUM_PARALLEL=2 that leaves a slot free for
+        # translations, so a sentence never waits 10-15 s behind the notes.
+        self._background = asyncio.Semaphore(1)
 
     async def close(self) -> None:
         await self.client.aclose()
@@ -79,13 +97,21 @@ class Ollama:
             for m in body.get("messages") or [] if isinstance(m, dict)
         ]
         fmt = body.get("response_format") or {}
-        reply = await self.chat(
+        request = self.chat(
             model,
             messages,
-            max_tokens=int(body.get("max_tokens") or body.get("max_completion_tokens") or 1024),
+            max_tokens=max_tokens_of(body),
             temperature=float(body.get("temperature", 0.2)),
             json_mode=isinstance(fmt, dict) and fmt.get("type") in {"json_object", "json_schema"},
         )
+        if is_background(body):
+            async with self._background:
+                started = time.perf_counter()
+                reply = await request
+            log.info("notes %.1fs (%s in / %s out)", time.perf_counter() - started,
+                     reply.get("prompt_eval_count"), reply.get("eval_count"))
+        else:
+            reply = await request
         content = _THINK.sub("", (reply.get("message") or {}).get("content", "")).strip()
         return protocol.chat_completion(
             model,

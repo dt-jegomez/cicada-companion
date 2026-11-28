@@ -268,6 +268,48 @@ def test_text_chat_is_forwarded_with_json_mode_and_no_thinking():
     assert seen[-1]["options"]["num_predict"] == 20
 
 
+def test_only_the_meeting_notes_count_as_background():
+    from companion.llm import is_background
+
+    assert is_background({"max_tokens": 6000})  # Notes.cs
+    assert not is_background({"max_tokens": 600})  # Translator.cs line fixes
+    assert not is_background({"max_tokens": 400}) and not is_background({})
+
+
+def test_notes_run_one_at_a_time_and_never_hold_up_a_translation():
+    import asyncio
+
+    settings = Settings(preload=False)
+    running = {"now": 0, "most": 0}
+    finished: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["options"]["num_predict"] >= 2000:
+            running["now"] += 1
+            running["most"] = max(running["most"], running["now"])
+            await asyncio.sleep(0.2)  # a long notes update
+            running["now"] -= 1
+            finished.append("notes")
+        else:
+            finished.append("translation")
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": "{}"}, "done_reason": "stop"})
+
+    llm = Ollama(settings, httpx.AsyncClient(base_url=settings.ollama_url, transport=httpx.MockTransport(handler)))
+    notes = {"model": "qwen3.5:4b", "max_tokens": 6000, "response_format": {"type": "json_object"},
+             "messages": [{"role": "user", "content": "Update the notes."}]}
+
+    async def meeting():
+        updates = [asyncio.create_task(llm.complete(notes)) for _ in range(2)]
+        await asyncio.sleep(0.05)
+        await llm.translate("Mañana enviamos el reporte.", "Spanish", "English", [])
+        await asyncio.gather(*updates)
+
+    asyncio.run(meeting())
+    assert running["most"] == 1
+    assert finished == ["translation", "notes", "notes"]
+
+
 def test_unknown_model_returns_ollama_status():
     client, _ = make_client()
     r = client.post("/v1/chat/completions", json={"model": "missing", "messages": [{"role": "user", "content": "hi"}]})

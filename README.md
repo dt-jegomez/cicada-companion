@@ -26,7 +26,11 @@ Resuelve los tres problemas de usar Cicada solo con Ollama o LM Studio:
 
 - Windows 10/11 con GPU NVIDIA (probado para una RTX 4060 de 8 GB) y drivers recientes.
 - Python 3.11: el de [python.org](https://www.python.org/downloads/) (marca *Add python.exe to PATH* al instalar) o, si tienes [uv](https://docs.astral.sh/uv/), `install.ps1` lo instala solo con `uv python install 3.11` (≈ 25 MB, solo para tu usuario). Python 3.12 o superior no sirve: faltan wheels de las dependencias de la voz.
-- [Ollama](https://ollama.com/download) con un modelo local: `ollama pull qwen3.5:4b`.
+- [Ollama](https://ollama.com/download) con un modelo local (`ollama pull qwen3.5:4b`) y **dos pedidos en paralelo**, para que las actas no frenen la traducción (ver *Latencia*):
+  ```powershell
+  [Environment]::SetEnvironmentVariable('OLLAMA_NUM_PARALLEL', '2', 'User')
+  ```
+  Después cierra Ollama desde el ícono de la bandeja y ábrelo de nuevo. Lo confirma la línea `OLLAMA_NUM_PARALLEL:2` en `%LOCALAPPDATA%\Ollama\server.log`.
 - Cicada para Windows y, para la interpretación, VB-Cable (el asistente de Cicada te guía).
 
 ## Instalación
@@ -92,6 +96,24 @@ Todo junto ocupa más o menos: Whisper large-v3-turbo ≈ 2 GB, `qwen3.5:4b` ≈
 
 Mira el uso con `nvidia-smi` y `ollama ps` (la columna PROCESSOR debe decir `100% GPU`).
 
+## Latencia
+
+Durante la reunión, Cicada actualiza las actas con pedidos grandes: unos 2000 tokens de entrada y hasta 6000 de salida, que tardan 7–17 s. Si Ollama atiende de a un pedido, tu frase espera a que termine el acta. El companion reconoce esos pedidos (`max_tokens` ≥ 2000), deja pasar **una sola acta a la vez** y, con `OLLAMA_NUM_PARALLEL=2`, siempre queda un lugar libre para traducir. Cada acta deja en el log una línea `notes …s`.
+
+Medido en una RTX 4060 de 8 GB con `scripts\contention.py` (frase de 8 s, un acta de 2400 tokens en curso):
+
+| | Sin actas | Frase cada 2 s durante el acta (mediana / peor) | Frase cada 5 s durante el acta (peor) |
+|---|---|---|---|
+| Antes | 1,1 s | 9,0 s / 12,0 s | 12,0 s |
+| `OLLAMA_NUM_PARALLEL=2` + una acta a la vez | 1,1 s | 4,6 s / 6,4 s | 4,9 s |
+
+La traducción ya no espera (0,5–0,6 s también durante el acta). Lo que queda es Whisper compartiendo la GPU con Ollama mientras escribe el acta. Para repetir la medición:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\contention.py --no-notes   # línea base
+.\.venv\Scripts\python.exe scripts\contention.py              # con un acta en curso
+```
+
 ## Solución de problemas
 
 | Síntoma | Causa probable y arreglo |
@@ -100,6 +122,7 @@ Mira el uso con `nvidia-smi` y `ollama ps` (la columna PROCESSOR debe decir `100
 | Cicada: *can't hear audio* | Listening › Model debe ser exactamente `local-hearing` y el companion debe estar corriendo |
 | Cicada: timeout en la primera frase | Espera a ver `ready` en la ventana del companion antes de usar Cicada |
 | Traducciones lentas | Revisa que Ollama esté en GPU (`ollama ps`) y que la línea `hear …` del log muestre el tiempo de `translate` |
+| Una frase tarda 10–15 s cada tanto | Está esperando detrás de las actas: configura `OLLAMA_NUM_PARALLEL=2` (ver *Requisitos*) y reinicia Ollama |
 | La voz no suena | Sin `VOICE_ENABLED=true` el companion responde 404 y Cicada usa la voz de Windows. Revisa el log |
 
 Inicia con `scripts\start.ps1 -Debug` para ver más detalle.
