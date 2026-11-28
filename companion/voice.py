@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import logging
 import re
+import tempfile
 import threading
 import time
 from pathlib import Path
 from typing import Iterator, Protocol
+
+import numpy as np
 
 from . import audio, languages
 from .config import Settings
@@ -22,6 +25,9 @@ log = logging.getLogger("companion.voice")
 _SENTENCE = re.compile(r"(?<=[.!?…;。！？])\s+")
 MAX_CHARS = 280  # long inputs are split so the first sentence plays while the rest is made
 REFERENCE_TYPES = (".wav", ".flac", ".mp3")
+# Chatterbox only reads the first 10 s of a reference (6 s for its speech tokens), so give it the best 10 s.
+REFERENCE_SECONDS = 10.0
+WARM_UP_TEXT = "Hello, can you hear me?"
 
 
 class Voice(Protocol):
@@ -51,11 +57,46 @@ def sentences(text: str) -> list[str]:
     return final
 
 
+def best_window(x: np.ndarray, rate: int, seconds: float = REFERENCE_SECONDS) -> np.ndarray:
+    """The `seconds` of `x` with the most speech, without silence at either edge."""
+    hop = max(1, rate // 50)  # 20 ms frames
+    n = len(x) // hop
+    if n == 0:
+        return x
+    level = 20 * np.log10(np.sqrt((x[: n * hop].reshape(n, hop) ** 2).mean(axis=1)) + 1e-9)
+    voiced = level > level.max() - 35.0
+    first, last = int(np.argmax(voiced)), n - 1 - int(np.argmax(voiced[::-1]))
+    voiced = voiced[first:last + 1]
+    width = int(seconds * rate / hop)
+    if len(voiced) <= width:
+        start = first
+    else:
+        counts = np.convolve(voiced.astype(np.int32), np.ones(width, np.int32), mode="valid")
+        start = first + int(np.argmax(counts))
+        last = start + width - 1
+    return x[start * hop:(last + 1) * hop]
+
+
+def prepared_reference(path: Path, folder: Path | None = None) -> Path:
+    """A WAV copy of the reference cut to its best 10 s of speech. FLAC and MP3 are used as they are."""
+    if path.suffix.lower() != ".wav":
+        return path
+    folder = folder or Path(tempfile.gettempdir()) / "cicada-companion-voices"
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"{path.stem}-{int(path.stat().st_mtime)}.wav"
+    if not out.is_file():
+        x, rate = audio.read_wav(path.read_bytes())
+        out.write_bytes(audio.wav_bytes(audio.to_pcm16(best_window(x, rate)), rate))
+    return out
+
+
 class ChatterboxVoice:
     def __init__(self, settings: Settings):
         self.settings = settings
         self._model = None
         self._lock = threading.Lock()
+        self._default = None  # Chatterbox's built-in voice
+        self._conds: dict[tuple[str, float], object] = {}  # prepared references, one per voice file
 
     def load(self) -> None:
         if self._model is not None:
@@ -63,8 +104,22 @@ class ChatterboxVoice:
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
         started = time.perf_counter()
-        self._model = ChatterboxMultilingualTTS.from_pretrained(device=self.settings.voice_device)
+        model = ChatterboxMultilingualTTS.from_pretrained(device=self.settings.voice_device)
+        self._default = model.conds
+        self._model = model  # only once it is complete: a half-loaded model would fail every sentence
         log.info("Chatterbox ready in %.1f s", time.perf_counter() - started)
+        self._warm_up()
+
+    def _warm_up(self) -> None:
+        """Prepare every voice in voices/ and speak once, so Cicada's first sentence is not the slow one."""
+        started = time.perf_counter()
+        names = self.names()
+        with self._lock:
+            for name in names:
+                self._use(self.reference(name))
+            self._model.generate(WARM_UP_TEXT, language_id="en", exaggeration=self.settings.voice_exaggeration,
+                                 cfg_weight=self.settings.voice_cfg_weight)
+        log.info("voice warmed up in %.1f s (voices: %s)", time.perf_counter() - started, ", ".join(names) or "none")
 
     @staticmethod
     def _supported() -> set[str]:
@@ -87,6 +142,20 @@ class ChatterboxVoice:
                 return path
         return None
 
+    def _use(self, ref: Path | None) -> None:
+        """Point the model at a voice. Chatterbox re-reads the reference on every call that passes it,
+        so each file is prepared once and kept (a re-recorded file has a new mtime and is prepared again)."""
+        if ref is None:
+            self._model.conds = self._default
+            return
+        key = (str(ref), ref.stat().st_mtime)
+        if key not in self._conds:
+            started = time.perf_counter()
+            self._model.prepare_conditionals(str(prepared_reference(ref)), exaggeration=self.settings.voice_exaggeration)
+            self._conds[key] = self._model.conds
+            log.info("voice %s prepared in %.2f s", ref.stem, time.perf_counter() - started)
+        self._model.conds = self._conds[key]
+
     def speak(self, text: str, voice: str | None, language: str) -> Iterator[bytes]:
         """Yield 24 kHz mono 16-bit PCM, one sentence at a time."""
         self.load()
@@ -100,10 +169,10 @@ class ChatterboxVoice:
         for piece in sentences(text):
             started = time.perf_counter()
             with self._lock:
+                self._use(ref)
                 wav = self._model.generate(
                     piece,
                     language_id=lang,
-                    audio_prompt_path=str(ref) if ref else None,
                     exaggeration=self.settings.voice_exaggeration,
                     cfg_weight=self.settings.voice_cfg_weight,
                 )

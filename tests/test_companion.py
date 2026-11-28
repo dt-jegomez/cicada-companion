@@ -403,12 +403,19 @@ def fake_chatterbox(monkeypatch):
     class FakeTTS:
         sr = 24000
 
+        def __init__(self):
+            self.conds = "built-in voice"
+
         @classmethod
         def from_pretrained(cls, device):
             return cls()
 
-        def generate(self, text, language_id, audio_prompt_path, exaggeration, cfg_weight):
-            calls.append((text, language_id, audio_prompt_path))
+        def prepare_conditionals(self, wav_fpath, exaggeration=0.5):
+            calls.append(("prepare", wav_fpath))
+            self.conds = f"conds of {Path(wav_fpath).name}"
+
+        def generate(self, text, language_id, exaggeration, cfg_weight):
+            calls.append((text, language_id, self.conds))
             return Wave(12000)
 
     package = types.ModuleType("chatterbox")
@@ -420,24 +427,53 @@ def fake_chatterbox(monkeypatch):
     return calls
 
 
-def test_chatterbox_voice_speaks_each_sentence_with_the_reference(monkeypatch, tmp_path):
+def speech_wav(path, rate=16000):
+    """2 s of silence, 12 s of 'speech' (a tone) and 3 s of silence."""
+    t = np.arange(12 * rate) / rate
+    x = np.concatenate([np.zeros(2 * rate), 0.3 * np.sin(2 * np.pi * 220 * t), np.zeros(3 * rate)]).astype(np.float32)
+    path.write_bytes(audio.wav_bytes(audio.to_pcm16(x), rate))
+
+
+def test_best_window_trims_silence_and_keeps_ten_seconds_of_speech():
+    from companion.voice import best_window
+
+    rate = 16000
+    x = np.concatenate([np.zeros(2 * rate), np.full(4 * rate, 0.2), np.zeros(rate), np.full(12 * rate, 0.2),
+                        np.zeros(3 * rate)]).astype(np.float32)
+    y = best_window(x, rate)
+    assert len(y) == 10 * rate and float(np.abs(y).min()) > 0.1  # all speech, from the long stretch
+    short = best_window(np.concatenate([np.zeros(rate), np.full(3 * rate, 0.2), np.zeros(rate)]).astype(np.float32), rate)
+    assert len(short) == 3 * rate
+
+
+def test_chatterbox_voice_prepares_the_reference_once(monkeypatch, tmp_path):
     from companion.voice import ChatterboxVoice
 
     calls = fake_chatterbox(monkeypatch)
-    (tmp_path / "juan.wav").write_bytes(b"RIFF")
-    voice = ChatterboxVoice(Settings(voices_dir=tmp_path))
+    voices = tmp_path / "voices"
+    voices.mkdir()
+    speech_wav(voices / "juan.wav")
+    voice = ChatterboxVoice(Settings(voices_dir=voices))
+    voice.load()  # warm-up: prepares juan and speaks once
     chunks = list(voice.speak("I will send it on Tuesday. Then we review it together.", "juan", "en-US"))
-    assert [c[1] for c in calls] == ["en", "en"] and calls[0][2] == str(tmp_path / "juan.wav")
-    assert [len(c) for c in chunks] == [24000, 24000]  # 0.5 s of 16-bit PCM at 24 kHz each
+    chunks += list(voice.speak("Thanks.", "juan", "en"))
+
+    prepares = [c for c in calls if c[0] == "prepare"]
+    assert len(prepares) == 1  # not once per sentence
+    prepared = audio.read_wav(Path(prepares[0][1]).read_bytes())
+    assert len(prepared[0]) == 10 * 16000  # the best 10 s, silence trimmed
+    spoken = [c for c in calls if c[0] != "prepare"]
+    assert [c[1:] for c in spoken[1:]] == [("en", "conds of " + Path(prepares[0][1]).name)] * 3
+    assert [len(c) for c in chunks] == [24000, 24000, 24000]  # 0.5 s of 16-bit PCM at 24 kHz each
     assert voice.names() == ["juan"]
 
 
-def test_chatterbox_voice_falls_back_to_english_for_unsupported_languages(monkeypatch, tmp_path):
+def test_chatterbox_voice_falls_back_to_english_and_the_built_in_voice(monkeypatch, tmp_path):
     from companion.voice import ChatterboxVoice
 
     calls = fake_chatterbox(monkeypatch)
     list(ChatterboxVoice(Settings(voices_dir=tmp_path)).speak("Hola.", "nobody", "tlh"))
-    assert calls == [("Hola.", "en", None)]
+    assert calls[-1] == ("Hola.", "en", "built-in voice")
 
 
 def test_speech_without_voice_is_404_so_cicada_uses_windows_voice():
