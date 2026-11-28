@@ -47,7 +47,7 @@ Arranca el servidor y deja la ventana abierta:
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
 
-La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz, Chatterbox (≈ 3 GB). Cuando veas `ready`, está listo. Para comprobarlo desde otra ventana: `scripts\smoke-test.ps1`.
+La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz, Chatterbox (≈ 3 GB). Al cargar, Whisper hace una transcripción de prueba para confirmar que la GPU funciona; debes ver `Whisper large-v3-turbo ready on cuda (float16)`. Si dice `on cpu`, mira *Solución de problemas*. `http://127.0.0.1:8765/health` también muestra `hear_device`. Cuando veas `ready`, está listo. Para comprobarlo desde otra ventana: `scripts\smoke-test.ps1`.
 
 ## Configurar Cicada
 

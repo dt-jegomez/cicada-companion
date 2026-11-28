@@ -169,6 +169,50 @@ def test_sentences_split_long_text_and_glue_short_bits():
     assert all(len(s) <= 280 for s in sentences(long))
 
 
+# --- Whisper start-up -------------------------------------------------------------------------------
+
+def fake_faster_whisper(monkeypatch, broken_device=None):
+    """A faster_whisper module whose model fails on its first inference on `broken_device`,
+    the way CTranslate2 does when cublas64_12.dll or cuDNN is missing."""
+    import sys
+    import types
+
+    created = []
+
+    class FakeModel:
+        def __init__(self, name, device, compute_type):
+            self.device = device
+            created.append((device, compute_type))
+
+        def transcribe(self, samples, **kwargs):
+            if self.device == broken_device:
+                raise RuntimeError("Library cublas64_12.dll is not found or cannot be loaded")
+            return iter([]), types.SimpleNamespace(language="en", language_probability=1.0)
+
+    module = types.ModuleType("faster_whisper")
+    module.WhisperModel = FakeModel
+    monkeypatch.setitem(sys.modules, "faster_whisper", module)
+    return created
+
+
+def test_whisper_warm_up_runs_on_cuda(monkeypatch):
+    from companion.hearing import WhisperHearer
+
+    created = fake_faster_whisper(monkeypatch)
+    hearer = WhisperHearer(Settings())
+    hearer.load()
+    assert created == [("cuda", "float16")] and hearer.device == "cuda"
+
+
+def test_whisper_falls_back_to_cpu_when_cuda_fails_on_first_inference(monkeypatch):
+    from companion.hearing import WhisperHearer
+
+    created = fake_faster_whisper(monkeypatch, broken_device="cuda")
+    hearer = WhisperHearer(Settings())
+    hearer.load()
+    assert created == [("cuda", "float16"), ("cpu", "int8")] and hearer.device == "cpu"
+
+
 # --- server -----------------------------------------------------------------------------------------
 
 def test_hear_transcribes_and_translates():

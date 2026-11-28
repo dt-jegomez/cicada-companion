@@ -53,7 +53,8 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
 
     @app.get("/health")
     async def health() -> dict:
-        return {"ok": True, "hear_model": settings.hear_model_id, "translate_model": settings.translate_model,
+        return {"ok": True, "hear_model": settings.hear_model_id, "hear_device": getattr(hearer, "device", None),
+                "translate_model": settings.translate_model,
                 "voice": settings.voice_model_id if voice else None}
 
     @app.get("/v1/models")

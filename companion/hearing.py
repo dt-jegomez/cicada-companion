@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+import numpy as np
+
 from . import audio, languages
 from .config import Settings
 
@@ -53,9 +55,16 @@ def add_cuda_dll_dirs() -> None:
             os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
 
 
+def _warm_up(model) -> None:
+    noise = (np.random.default_rng(0).standard_normal(audio.HEAR_RATE) * 0.01).astype(np.float32)
+    segments, _ = model.transcribe(noise, language="en", beam_size=1, vad_filter=False)
+    list(segments)  # transcription is lazy: consume it so the GPU really runs
+
+
 class WhisperHearer:
     def __init__(self, settings: Settings):
         self.settings = settings
+        self.device: str | None = None  # where Whisper actually runs, once loaded
         self._model = None
         self._lock = threading.Lock()  # one transcription at a time keeps VRAM predictable
 
@@ -67,15 +76,23 @@ class WhisperHearer:
 
         s = self.settings
         started = time.perf_counter()
+        device, compute_type = s.whisper_device, s.whisper_compute_type
         try:
-            self._model = WhisperModel(s.whisper_model, device=s.whisper_device, compute_type=s.whisper_compute_type)
+            model = WhisperModel(s.whisper_model, device=device, compute_type=compute_type)
+            # cuBLAS/cuDNN load on the first inference, not with the model: run one now so a missing DLL
+            # shows up here (and falls back) instead of failing Cicada's first sentence. It also warms up.
+            _warm_up(model)
         except Exception as e:  # noqa: BLE001 - CUDA set-up problems surface as many exception types
-            if s.whisper_device == "cpu":
+            if device == "cpu":
                 raise
             log.warning("Whisper could not start on %s (%s). Falling back to CPU, which is much slower. "
-                        "See README > Troubleshooting.", s.whisper_device, e)
-            self._model = WhisperModel(s.whisper_model, device="cpu", compute_type="int8")
-        log.info("Whisper %s ready in %.1f s", s.whisper_model, time.perf_counter() - started)
+                        "See README > Troubleshooting.", device, e)
+            device, compute_type = "cpu", "int8"
+            model = WhisperModel(s.whisper_model, device=device, compute_type=compute_type)
+        self._model = model
+        log.info("Whisper %s ready on %s (%s) in %.1f s", s.whisper_model, device, compute_type,
+                 time.perf_counter() - started)
+        self.device = device
 
     def transcribe(self, wav: bytes, hint: str | None, names: list[str]) -> Transcript:
         self.load()
