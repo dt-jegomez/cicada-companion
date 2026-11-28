@@ -114,6 +114,14 @@ Para ver el uso: `nvidia-smi` y `ollama ps`.
 
 Cicada escribe actas (notas de la reunión: temas, decisiones, tareas) cada 45 s y no tiene opción para apagarlas. Cada acta ocupa Ollama y la GPU durante 7–17 s. Con `NOTES_ENABLED=false` en `.env`, el companion le contesta a Cicada al instante con un acta vacía (un "—") sin llamar a Ollama, y toda la GPU queda para la conversación: escuchar, traducir y tu voz. Cicada no muestra error; la ventana de notas solo dice "—". La lista de nombres que Cicada saca de las actas para corregir la transcripción también queda vacía.
 
+Medido con `NOTES_ENABLED=false`, `VOICE_ENGINE=turbo`, `VOICE_DTYPE=bfloat16` y `WHISPER_COMPUTE_TYPE=int8_float16` (7,5 GB), con Cicada pidiendo actas al mismo tiempo:
+
+| | Tiempo |
+|---|---|
+| Escuchar a los demás: frase de 8 s → subtítulo traducido | 1,7–1,9 s |
+| Tu voz: dices 7 s en español → la sala te escucha | **2,65–3,5 s** (mediana 2,8), pausas ≤ 0,4 s |
+| Tu voz: dices 3 s → la sala te escucha | 3,2–4,8 s |
+
 ### Con actas
 
 Durante la reunión, Cicada actualiza las actas con pedidos grandes: unos 2000 tokens de entrada y hasta 6000 de salida, que tardan 7–17 s. Si Ollama atiende de a un pedido, tu frase espera a que termine el acta. El companion reconoce esos pedidos (`max_tokens` ≥ 2000), deja pasar **una sola acta a la vez** y, con `OLLAMA_NUM_PARALLEL=2`, siempre queda un lugar libre para traducir. Cada acta deja en el log una línea `notes …s`.
