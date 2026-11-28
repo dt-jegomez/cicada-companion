@@ -104,6 +104,43 @@ def parse_hear_request(body: dict) -> HearRequest | None:
     return req
 
 
+_SUBTITLE = re.compile(r"You translate live meeting subtitles from (.+?) into (.+?)(?:, and point|\.\n)")
+_CHECK_TRANSLATE = re.compile(r"Translate the text into (.+?)\. Reply with the translation only\.\n\n(.+)", re.S)
+
+
+@dataclass
+class TextRequest:
+    """A text request from Cicada that a translation model can answer without an LLM."""
+    kind: str  # "subtitle", "check-translate", "check-json", "check-ok"
+    text: str = ""
+    source_name: str | None = None  # None: "the spoken language"
+    target_name: str = ""
+    with_fixes: bool = False  # Translator.TranslateFixing: reply {"translation": ..., "fixes": [...]}
+    names: list[str] = field(default_factory=list)
+
+
+def parse_text_request(body: dict) -> TextRequest | None:
+    """Recognize Cicada's subtitle translations (Translator.cs Translate / TranslateFixing) and the settings check
+    (Ling.cs Check). Anything else (meeting notes, other prompts) returns None and goes to the LLM."""
+    messages = [m for m in body.get("messages") or [] if isinstance(m, dict)]
+    system = "\n".join(text_of(m.get("content")) for m in messages if m.get("role") == "system")
+    if (m := _SUBTITLE.search(system)) and "\nSubtitle: " in system:
+        source = m.group(1).strip()
+        names: list[str] = []
+        if n := _NAMES.search(system):
+            names = [x.strip() for x in n.group(1).split(";") if x.strip()]
+        return TextRequest("subtitle", system.rsplit("\nSubtitle: ", 1)[1].strip(),
+                           None if source == "the spoken language" else source, m.group(2).strip(),
+                           with_fixes="point out words" in system, names=names)
+    if m := _CHECK_TRANSLATE.search(system):
+        return TextRequest("check-translate", m.group(2).strip(), "English", m.group(1).strip())
+    if system.startswith('Reply with the JSON object {"ok": true}'):
+        return TextRequest("check-json")
+    if system.strip() == "Reply with OK.":
+        return TextRequest("check-ok")
+    return None
+
+
 def heard_reply(lang: str, original: str, translation: str | None) -> str:
     lines = [f"LANG: {lang}", f"ORIGINAL: {_one_line(original)}"]
     if translation:

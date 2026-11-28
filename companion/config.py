@@ -53,6 +53,14 @@ class Settings:
     translate_model: str = "qwen3.5:4b"
     ollama_keep_alive: str = "30m"
     ollama_num_ctx: int = 0  # 0 = Ollama's own setting
+    # Who translates: "ollama" (the LLM above) or "opus-mt" (a small dedicated model per language pair, on the CPU
+    # by default, so it takes no GPU memory). Pairs it does not have still go to Ollama.
+    translate_engine: str = "ollama"
+    opus_mt_pairs: str = "es-en,en-es"
+    opus_mt_device: str = "cpu"
+    opus_mt_threads: int = 8
+    models_dir: Path = Path("models")
+
     # Cicada asks for meeting notes every 45 s and cannot turn them off. False answers them at once with empty
     # notes, so the GPU stays free for the conversation (listening, translation and your voice).
     notes_enabled: bool = True
@@ -91,6 +99,11 @@ class Settings:
             ollama_keep_alive=_str("OLLAMA_KEEP_ALIVE", d.ollama_keep_alive),
             ollama_num_ctx=_int("OLLAMA_NUM_CTX", d.ollama_num_ctx),
             notes_enabled=_bool("NOTES_ENABLED", d.notes_enabled),
+            translate_engine=_str("TRANSLATE_ENGINE", d.translate_engine),
+            opus_mt_pairs=_str("OPUS_MT_PAIRS", d.opus_mt_pairs),
+            opus_mt_device=_str("OPUS_MT_DEVICE", d.opus_mt_device),
+            opus_mt_threads=_int("OPUS_MT_THREADS", d.opus_mt_threads),
+            models_dir=Path(_str("MODELS_DIR", str(d.models_dir))),
             hear_model_id=_str("HEAR_MODEL_ID", d.hear_model_id),
             whisper_model=_str("WHISPER_MODEL", d.whisper_model),
             whisper_device=_str("WHISPER_DEVICE", d.whisper_device),

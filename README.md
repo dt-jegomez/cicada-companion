@@ -110,6 +110,32 @@ Para ver el uso: `nvidia-smi` y `ollama ps`.
 
 ## Latencia
 
+### Configuración recomendada para conversar (8 GB)
+
+Si las actas no te interesan, no hace falta un modelo de lenguaje grande. Un modelo de traducción dedicado, [OPUS-MT](https://huggingface.co/Helsinki-NLP/opus-mt-es-en) (Helsinki-NLP, Apache-2.0), traduce español↔inglés en CPU: pesa 76 MB por dirección, tarda 0,08–0,2 s por frase y no usa memoria de GPU. Como solo traduce, nunca responde una pregunta en lugar de traducirla. En `.env`:
+
+```
+NOTES_ENABLED=false
+TRANSLATE_ENGINE=opus-mt
+VOICE_ENABLED=true
+VOICE_ENGINE=turbo
+VOICE_DTYPE=bfloat16
+WHISPER_COMPUTE_TYPE=int8_float16
+```
+
+La primera vez, el companion convierte los modelos de Hugging Face a CTranslate2 en `models/`. Tarda unos segundos y necesita PyTorch y `transformers`, que instala `install.ps1 -Voice`. Después solo usa `ctranslate2` y `sentencepiece`. También responde los subtítulos de Cicada y su **Save and check**, así que **Ollama ni siquiera se carga**. Los pares que no tiene (por ejemplo, alguien que habla francés) siguen yendo a Ollama.
+
+Medido en una RTX 4060 Laptop de 8 GB:
+
+| | qwen3.5:4b en Ollama | **OPUS-MT en CPU** |
+|---|---|---|
+| VRAM total (Whisper + tu voz + traducción) | 7,6 GB | **4,2 GB** |
+| Los demás hablan 8 s → subtítulo traducido | 1,7–1,9 s | **0,71–0,73 s** |
+| Dices 7 s → la sala te escucha con tu voz | 2,65–3,5 s | **1,51–1,68 s** |
+| Dices 3 s → la sala te escucha | 3,2–4,8 s | **2,3–2,5 s** |
+
+Calidad, con 10 frases de reunión: OPUS-MT las tradujo todas. Es más literal que qwen y falla con algunos términos y modismos ("tercer trimestre" → *third trimester*, "staging" → *tagging*, "quedamos así" → *we'll be like this*). Las tildes de los nombres que copia (Lucía, Andrés) las repone el companion.
+
 ### Si las actas no te interesan
 
 Cicada escribe actas (notas de la reunión: temas, decisiones, tareas) cada 45 s y no tiene opción para apagarlas. Cada acta ocupa Ollama y la GPU durante 7–17 s. Con `NOTES_ENABLED=false` en `.env`, el companion le contesta a Cicada al instante con un acta vacía (un "—") sin llamar a Ollama, y toda la GPU queda para la conversación: escuchar, traducir y tu voz. Cicada no muestra error; la ventana de notas solo dice "—". La lista de nombres que Cicada saca de las actas para corregir la transcripción también queda vacía.

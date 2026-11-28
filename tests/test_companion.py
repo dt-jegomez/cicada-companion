@@ -521,6 +521,117 @@ def test_the_context_size_is_the_same_at_load_and_on_every_request():
     assert seen[0]["options"] == {"num_ctx": 2048} and seen[1]["options"]["num_ctx"] == 2048
 
 
+# --- OPUS-MT ------------------------------------------------------------------------------------------
+
+class FakeOpus:
+    """OpusMT's interface, translating by tagging, and counting calls."""
+
+    def __init__(self, pairs=("es-en", "en-es")):
+        from companion.translation import OpusMT
+
+        self.pairs, self.calls, self.loaded = list(pairs), [], False
+        self.pair = lambda s, t: OpusMT.pair(self, s, t)
+
+    def load(self):
+        self.loaded = True
+
+    def translate(self, text, source, target, names=()):
+        self.calls.append((text, source, target, list(names)))
+        return f"[{source}->{target}] {text}"
+
+
+def subtitle_body(text, source="Spanish", target="English", fixes=False):
+    system = (f"You translate live meeting subtitles from {source} into {target}"
+              + (", and point out words the speech recognizer got wrong.\nFixes: ...\nReply with only this JSON object"
+                 if fixes else ".\nOutput only the translation of the subtitle below: no quotes, no notes.")
+              + "\nNames the notes guessed (not confirmed): Lucía; FinGenius"
+              + "\nLines just before:\nBuenos días.\nSubtitle: " + text)
+    return {"model": "qwen3.5:4b", "max_tokens": 600 if fixes else 400,
+            "messages": [{"role": "system", "content": system},
+                         {"role": "user", "content": "JSON only." if fixes else "Translate."}]}
+
+
+def opus_client(notes=False, pairs=("es-en", "en-es")):
+    settings = Settings(preload=True, notes_enabled=notes, translate_engine="opus-mt")
+    seen: list[dict] = []
+    opus = FakeOpus(pairs)
+    return TestClient(create_app(settings, FakeHearer(), fake_ollama(settings, seen), None, translator=opus)), seen, opus
+
+
+def test_opus_translates_what_you_say_and_ollama_is_never_loaded():
+    client, seen, opus = opus_client()
+    with client:
+        r = client.post("/v1/chat/completions", json=hear_body())
+    assert opus.loaded and seen == []  # no /api/generate load, no /api/chat
+    assert r.json()["choices"][0]["message"]["content"].endswith(
+        "TRANSLATION: [es->en] Mañana enviamos el reporte a Lucía.")
+
+
+def test_opus_answers_cicada_subtitle_requests():
+    client, seen, opus = opus_client()
+    plain = client.post("/v1/chat/completions", json=subtitle_body("Nos vemos el jueves."))
+    assert plain.json()["choices"][0]["message"]["content"] == "[es->en] Nos vemos el jueves."
+    fixed = client.post("/v1/chat/completions", json=subtitle_body("See you Thursday.", "English", "Spanish", True))
+    assert json.loads(fixed.json()["choices"][0]["message"]["content"]) == {
+        "translation": "[en->es] See you Thursday.", "fixes": []}
+    spoken = client.post("/v1/chat/completions", json=subtitle_body("Hola.", "the spoken language", "English"))
+    assert spoken.json()["choices"][0]["message"]["content"] == "[es->en] Hola."
+    assert opus.calls[0][3] == ["Lucía", "FinGenius"] and seen == []
+
+
+def test_opus_passes_cicadas_settings_check_without_the_llm():
+    client, seen, _ = opus_client()
+    say = lambda system, user="Reply.": client.post("/v1/chat/completions", json={  # noqa: E731
+        "model": "qwen3.5:4b", "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    }).json()["choices"][0]["message"]["content"]
+    assert say("Reply with OK.") == "OK"
+    assert json.loads(say('Reply with the JSON object {"ok": true}.')) == {"ok": True}
+    check = say("Translate the text into Simplified Chinese. Reply with the translation only.\n\n"
+                "We will ship the new version on Friday after the design review.", "Translate.")
+    assert check.startswith("We will ship")  # no en-zh model: any reply passes, and the LLM stays unloaded
+    assert seen == []
+
+
+def test_pairs_opus_does_not_have_still_go_to_ollama():
+    client, seen, opus = opus_client(pairs=("en-es",))
+    client.post("/v1/chat/completions", json=hear_body())  # es -> en
+    assert opus.calls == [] and seen and "interpreter" in seen[-1]["messages"][0]["content"]
+
+
+def test_restore_names_puts_accents_back():
+    from companion.translation import restore_names
+
+    assert restore_names("Mañana le mandamos a Lucía el reporte, Andrés.",
+                         "Tomorrow we send Lucia the report, Andres.") == "Tomorrow we send Lucía the report, Andrés."
+    assert restore_names("Hola Jose", "Hi Jose", ["José"]) == "Hi José"
+    assert restore_names("Está bien.", "It is fine. Esta is a word.") == "It is fine. Esta is a word."
+
+
+def test_opus_converts_a_missing_model_once(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    from companion.translation import OpusMT
+
+    made = []
+
+    def converter(pair, folder):
+        made.append(pair)
+        folder.mkdir()
+        (folder / "model.bin").write_bytes(b"")
+
+    fake_ct2 = types.ModuleType("ctranslate2")
+    fake_ct2.Translator = lambda *a, **k: "translator"
+    fake_sp = types.ModuleType("sentencepiece")
+    fake_sp.SentencePieceProcessor = lambda model_file: "sp"
+    monkeypatch.setitem(sys.modules, "ctranslate2", fake_ct2)
+    monkeypatch.setitem(sys.modules, "sentencepiece", fake_sp)
+    opus = OpusMT(Settings(models_dir=tmp_path, opus_mt_pairs="es-en"), converter=converter)
+    opus.load()
+    opus.load()
+    assert made == ["es-en"] and opus.pair("es-CO", "en-US") == "es-en" and opus.pair("fr", "en") is None
+
+
 def test_unknown_model_returns_ollama_status():
     client, _ = make_client()
     r = client.post("/v1/chat/completions", json={"model": "missing", "messages": [{"role": "user", "content": "hi"}]})

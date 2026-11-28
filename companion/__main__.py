@@ -55,7 +55,14 @@ def main() -> None:
         from .voice import ChatterboxVoice
         voice = ChatterboxVoice(settings)
 
-    app = create_app(settings, WhisperHearer(settings), Ollama(settings), voice)
+    translator = None
+    if settings.translate_engine == "opus-mt":
+        from .translation import OpusMT
+        translator = OpusMT(settings)
+    elif settings.translate_engine != "ollama":
+        parser.error(f"TRANSLATE_ENGINE must be ollama or opus-mt, not {settings.translate_engine!r}")
+
+    app = create_app(settings, WhisperHearer(settings), Ollama(settings), voice, translator=translator)
     uvicorn.run(app, host=settings.host, port=settings.port, log_level="warning")
 
 

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -21,6 +22,7 @@ from . import audio, languages, protocol
 from .config import Settings
 from .hearing import Hearer
 from .llm import LLMError, Ollama
+from .translation import OpusMT
 from .turns import GpuTurns
 from .voice import Voice
 
@@ -32,8 +34,10 @@ class State:
 
 
 def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | None,
-               turns: GpuTurns | None = None) -> FastAPI:
+               turns: GpuTurns | None = None, translator: OpusMT | None = None) -> FastAPI:
     state = State()
+    # With OPUS-MT and no notes, nothing needs the LLM in a meeting: leave Ollama unloaded and its GPU memory free.
+    needs_llm = translator is None or settings.notes_enabled
     if voice is not None:
         turns = turns or GpuTurns()
         llm.turns = turns  # notes wait while you are being voiced
@@ -52,7 +56,13 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
                     await asyncio.to_thread(voice.load)
                 except Exception as e:  # noqa: BLE001
                     log.error("voice model failed to load: %s. Cicada will use the Windows voice.", e)
-            await llm.load()
+            if translator is not None:
+                try:
+                    await asyncio.to_thread(translator.load)
+                except Exception as e:  # noqa: BLE001
+                    log.error("OPUS-MT failed to load: %s. Translations go to Ollama.", e)
+            if needs_llm:
+                await llm.load()
         base = f"http://{settings.host}:{settings.port}/v1"
         log.info("ready. In Cicada > Settings > AI Service > Other (OpenAI-compatible) use %s", base)
         yield
@@ -91,6 +101,9 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
                 reply, timing = await _hear(hear)
                 # Standard header, ignored by Cicada; scripts/e2e-hear.ps1 reads it to time each stage.
                 return JSONResponse(reply, headers={"Server-Timing": timing})
+            if translator is not None and (text := protocol.parse_text_request(body)) is not None:
+                if (answer := await _answer_text(text)) is not None:
+                    return JSONResponse(protocol.chat_completion(str(body.get("model", "")), answer))
             return JSONResponse(await llm.complete(body))
         except LLMError as e:
             log.warning("Ollama: HTTP %s %s", e.status, e.message)
@@ -111,7 +124,7 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
             translation = heard.text
         elif req.target_name:
             try:
-                translation = await llm.translate(heard.text, languages.name_for(heard.language), req.target_name, req.names)
+                translation = await _translate(heard.text, heard.language, req.target, req.target_name, req.names)
             except LLMError as e:
                 # Without a TRANSLATION line Cicada still shows the original and translates it another way.
                 log.warning("translation failed (%s); sending the transcript alone", e.message)
@@ -123,6 +136,36 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
                  heard.text[:80])
         reply = protocol.chat_completion(model, protocol.heard_reply(heard.language, heard.text, translation))
         return reply, _timing(heard_at - started, done - heard_at)
+
+    async def _translate(text: str, source: str | None, target: str | None, target_name: str,
+                         names: list[str]) -> str:
+        """OPUS-MT when it has the pair, else the LLM."""
+        if translator is not None and translator.pair(source, target):
+            return await asyncio.to_thread(translator.translate, text, source, target, names)
+        return await llm.translate(text, languages.name_for(source or "en"), target_name, names)
+
+    async def _answer_text(req: protocol.TextRequest) -> str | None:
+        """Cicada's subtitle translations and settings check, without the LLM. None: let the LLM answer."""
+        if req.kind == "check-ok":
+            return "OK"
+        if req.kind == "check-json":
+            return '{"ok": true}'
+        target = languages.code_for(req.target_name)
+        if req.kind == "check-translate":
+            source = languages.code_for(req.source_name or "")
+            if translator.pair(source, target):
+                return await asyncio.to_thread(translator.translate, req.text, source, target)
+            return req.text  # the check only times this step; loading the LLM for it would take the GPU memory
+        source = languages.code_for(req.source_name) if req.source_name else None
+        if source is None:  # "the spoken language": the configured pair into this target
+            source = next((p.split("-")[0] for p in translator.pairs if p.endswith(f"-{languages.base(target or '')}")),
+                          None)
+        if not translator.pair(source, target):
+            return None
+        translation = await asyncio.to_thread(translator.translate, req.text, source, target, req.names)
+        if req.with_fixes:
+            return json.dumps({"translation": translation, "fixes": []}, ensure_ascii=False)
+        return translation
 
     @app.post("/v1/audio/speech")
     async def speech(request: Request) -> Response:
