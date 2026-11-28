@@ -71,6 +71,9 @@ class Settings:
     whisper_device: str = "cuda"
     whisper_compute_type: str = "float16"
     whisper_beam_size: int = 1
+    # Languages spoken in your meetings (Whisper codes, e.g. "es,en"). Anything else Whisper thinks it heard is
+    # taken as the likeliest of these. Empty = any language, or the OPUS-MT pairs' languages with opus-mt.
+    whisper_languages: str = ""
 
     # Interpreting voice (text to speech, with voice cloning). Off until you install the extra.
     voice_enabled: bool = False
@@ -85,6 +88,13 @@ class Settings:
     voice_first_piece_chars: int = 40  # the first sentence is cut near here so the room hears you sooner; 0 = off
 
     preload: bool = True  # load the models at start-up so the first request does not time out
+
+    def meeting_languages(self) -> set[str]:
+        """Whisper codes of the languages Whisper may report; empty = any."""
+        listed = self.whisper_languages
+        if not listed and self.translate_engine == "opus-mt":
+            listed = self.opus_mt_pairs.replace("-", ",")
+        return {code.strip().lower() for code in listed.split(",") if code.strip()}
 
     @classmethod
     def from_env(cls, env_file: Path | None = Path(".env")) -> "Settings":
@@ -109,6 +119,7 @@ class Settings:
             whisper_device=_str("WHISPER_DEVICE", d.whisper_device),
             whisper_compute_type=_str("WHISPER_COMPUTE_TYPE", d.whisper_compute_type),
             whisper_beam_size=_int("WHISPER_BEAM_SIZE", d.whisper_beam_size),
+            whisper_languages=_str("WHISPER_LANGUAGES", d.whisper_languages),
             voice_enabled=_bool("VOICE_ENABLED", d.voice_enabled),
             voice_model_id=_str("VOICE_MODEL_ID", d.voice_model_id),
             voice_device=_str("VOICE_DEVICE", d.voice_device),

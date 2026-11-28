@@ -107,15 +107,21 @@ class WhisperHearer:
             return Transcript("", hint or "en", 0.0, seconds)
 
         prompt = ", ".join(names)[:200] or None
+        allowed = self.settings.meeting_languages()
         with self._lock:
-            text, lang, confidence = self._run(samples, None, prompt)
+            text, lang, confidence, ranked = self._run(samples, None, prompt)
             hinted = languages.to_whisper(hint)
-            if hinted and confidence < LOW_CONFIDENCE and languages.base(lang) != hinted:
+            if allowed and lang not in allowed:
+                # Whisper heard "gracias" as Italian "grazie": take the likeliest language the meeting is in.
+                best = next((code for code, _ in ranked if code in allowed), hinted or sorted(allowed)[0])
+                log.info("Whisper heard %s; taking %s, a language of this meeting", lang, best)
+                text, lang, confidence, _ = self._run(samples, best, prompt)
+            elif hinted and confidence < LOW_CONFIDENCE and languages.base(lang) != hinted:
                 # Short clips fool Whisper's language detection; Cicada knows what the meeting is in.
-                text, lang, confidence = self._run(samples, hinted, prompt)
+                text, lang, confidence, _ = self._run(samples, hinted, prompt)
         return Transcript(text, languages.from_whisper(lang), confidence, seconds)
 
-    def _run(self, samples, language: str | None, prompt: str | None) -> tuple[str, str, float]:
+    def _run(self, samples, language: str | None, prompt: str | None) -> tuple[str, str, float, list]:
         s = self.settings
         segments, info = self._model.transcribe(
             samples,
@@ -132,4 +138,5 @@ class WhisperHearer:
             if not (seg.no_speech_prob > 0.6 and seg.avg_logprob < -1.0)
         ]
         confidence = 1.0 if language else float(info.language_probability)
-        return " ".join(t for t in kept if t).strip(), info.language, confidence
+        ranked = sorted(getattr(info, "all_language_probs", None) or [], key=lambda p: -p[1])
+        return " ".join(t for t in kept if t).strip(), info.language, confidence, ranked

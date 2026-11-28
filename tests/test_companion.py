@@ -227,6 +227,41 @@ def test_cuda_dlls_come_from_pytorch_alone_when_it_is_installed(monkeypatch):
     assert [Path(p).parent.name for p in added] == ["cublas", "cudnn", "cuda_runtime"]
 
 
+def test_whisper_keeps_to_the_meeting_languages(monkeypatch):
+    """Seen in a real call: a short 'gracias' came back as Italian, and with no Italian model the sentence went
+    to the LLM, which loaded 3.2 GB in the middle of the meeting."""
+    import sys
+    import types
+
+    from companion.hearing import WhisperHearer
+
+    runs = []
+
+    class FakeModel:
+        def __init__(self, *a, **k):
+            pass
+
+        def transcribe(self, samples, language=None, **kwargs):
+            runs.append(language)
+            heard = language or "it"
+            info = types.SimpleNamespace(language=heard, language_probability=0.7,
+                                         all_language_probs=[("it", 0.5), ("es", 0.4), ("en", 0.1)])
+            seg = types.SimpleNamespace(text="Gracias." if heard == "es" else "Grazie.", no_speech_prob=0.0,
+                                        avg_logprob=-0.1)
+            return iter([seg]), info
+
+    module = types.ModuleType("faster_whisper")
+    module.WhisperModel = FakeModel
+    monkeypatch.setitem(sys.modules, "faster_whisper", module)
+    speech = audio.wav_bytes(audio.to_pcm16(np.full(16000, 0.1, np.float32)), 16000)
+
+    hearer = WhisperHearer(Settings(translate_engine="opus-mt"))  # es-en,en-es -> es and en only
+    heard = hearer.transcribe(speech, None, [])
+    assert (heard.language, heard.text) == ("es", "Gracias.") and runs[-2:] == [None, "es"]
+    anything = WhisperHearer(Settings())  # Ollama translates any language: keep what Whisper heard
+    assert anything.transcribe(speech, None, []).language == "it"
+
+
 def test_whisper_warm_up_runs_on_cuda(monkeypatch):
     from companion.hearing import WhisperHearer
 
@@ -843,6 +878,8 @@ def test_turbo_refuses_text_that_is_not_english_so_cicada_uses_the_windows_voice
     r = client.post("/v1/audio/speech", json={"model": "chatterbox", "input": "¿Cómo están todos?", "voice": "juan"})
     assert r.status_code == 500 and "English only" in r.json()["error"]["message"]
     assert looks_english("We'll send Lucia the Q3 report at 3:00 p.m.")
+    assert looks_english("My name is Juan Eduardo Gómez.")  # seen in a real call: names keep their accents
+    assert not looks_english("Mi nombre es Juan y estoy muy bien, gracias por la invitación.")
     assert not looks_english("Mañana enviamos el reporte") and not looks_english("我们周五发报告")
 
 
@@ -870,5 +907,3 @@ def test_speech_without_voice_is_404_so_cicada_uses_windows_voice():
     client, _ = make_client()
     r = client.post("/v1/audio/speech", json={"input": "Hello", "voice": "juan"})
     assert r.status_code == 404
-    assert looks_english("My name is Juan Eduardo Gómez.")  # seen in a real call: names keep their accents
-    assert not looks_english("Mi nombre es Juan y estoy muy bien, gracias por la invitación.")
