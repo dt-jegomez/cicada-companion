@@ -120,6 +120,17 @@ Formatos tomados del código de Cicada para Windows (`windows/src/Cicada.Core/Tr
 
 Los tests no necesitan GPU, Whisper ni Ollama: usan dobles de prueba con los mismos mensajes que envía Cicada.
 
+### Prueba de punta a punta (sin Cicada)
+
+Con el companion corriendo, en otra ventana:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\e2e-hear.ps1                         # voz de Windows en español
+powershell -ExecutionPolicy Bypass -File scripts\e2e-hear.ps1 -Wav mi-frase.wav -Runs 5  # tu propia grabación
+```
+
+Genera una frase con una voz de Windows, la convierte a WAV de 16 kHz mono, la envía igual que Cicada y muestra las tres líneas y el tiempo de Whisper, de la traducción y el total. Los tiempos de cada etapa vienen en el header `Server-Timing` de la respuesta. La primera vuelta incluye la carga del modelo en Ollama. Si Windows no tiene voz en español (*Configuración › Hora e idioma › Voz › Agregar voces*), prueba inglés → español, que pasa por las mismas etapas.
+
 ## Licencias
 
 Este proyecto: MIT. Componentes: faster-whisper (MIT), modelos Whisper de OpenAI (MIT), Chatterbox (MIT), Ollama (MIT). El modelo de Ollama que elijas tiene su propia licencia; revísala si lo usas con clientes.
