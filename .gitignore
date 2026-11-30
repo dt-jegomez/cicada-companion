@@ -13,3 +13,5 @@ voices/*
 # Claude Code: worktrees and personal settings
 .claude/worktrees/
 .claude/settings.local.json
+# voice A/B listening test output
+voice-ab/
