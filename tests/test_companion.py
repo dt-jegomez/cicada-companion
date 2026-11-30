@@ -513,7 +513,7 @@ def test_with_the_voice_on_notes_take_turns_with_it():
 
 
 def test_notes_off_answers_at_once_with_notes_cicada_keeps():
-    settings = Settings(preload=False, notes_enabled=False)
+    settings = Settings(preload=False, notes_mode="off")
     seen: list[dict] = []
     client = TestClient(create_app(settings, FakeHearer(), fake_ollama(settings, seen), None))
     r = client.post("/v1/chat/completions", json={
@@ -589,7 +589,7 @@ def subtitle_body(text, source="Spanish", target="English", fixes=False):
 
 
 def opus_client(notes=False, pairs=("es-en", "en-es"), glossary=None):
-    settings = Settings(preload=True, notes_enabled=notes, translate_engine="opus-mt")
+    settings = Settings(preload=True, notes_mode="live" if notes else "off", translate_engine="opus-mt")
     seen: list[dict] = []
     opus = FakeOpus(pairs)
     app = create_app(settings, FakeHearer(), fake_ollama(settings, seen), None, translator=opus, glossary=glossary)

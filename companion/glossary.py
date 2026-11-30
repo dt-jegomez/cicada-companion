@@ -155,6 +155,20 @@ class Glossary:
         found = directions.get(f"{languages.base(source or '')}-{languages.base(target or '')}")
         return found.match(text) if found else []
 
+    def phrases(self, limit: int) -> list[str]:
+        """At most `limit` distinct source phrases, as written, in file order (directions in order of appearance)."""
+        directions = self._refresh()
+        out: list[str] = []
+        seen: set[str] = set()
+        for direction in list(directions.values()):
+            for source, _ in list(direction.entries.values()):
+                if len(out) >= limit:
+                    return out
+                if source not in seen:
+                    seen.add(source)
+                    out.append(source)
+        return out
+
     def status(self) -> dict:
         directions = self._refresh()
         with self._lock:

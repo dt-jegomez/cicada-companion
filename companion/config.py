@@ -42,6 +42,23 @@ def _bool(name: str, default: bool) -> bool:
     return value in {"1", "true", "yes", "on"}
 
 
+NOTES_MODES = ("off", "final", "live")
+
+
+def _choice(name: str, default: str, valid: tuple[str, ...]) -> str:
+    value = _str(name, default).lower()
+    if value not in valid:
+        raise ValueError(f"{name} must be one of {', '.join(valid)}, not {value!r}")
+    return value
+
+
+def _notes_mode(default: str) -> str:
+    """NOTES_MODE wins; without it the old NOTES_ENABLED means off (false) or live (true or unset)."""
+    if os.environ.get("NOTES_MODE", "").strip():
+        return _choice("NOTES_MODE", default, NOTES_MODES)
+    return "live" if _bool("NOTES_ENABLED", True) else "off"
+
+
 @dataclass(frozen=True)
 class Settings:
     # Where this server listens. Keep 127.0.0.1 unless Cicada runs on another machine.
@@ -63,9 +80,12 @@ class Settings:
     # Your term translations (see glossary.example.txt). Empty = no glossary. Relative to where you start the server.
     glossary_path: str = "glossary.txt"
 
-    # Cicada asks for meeting notes every 45 s and cannot turn them off. False answers them at once with empty
-    # notes, so the GPU stays free for the conversation (listening, translation and your voice).
-    notes_enabled: bool = True
+    # Cicada asks for meeting notes every 45 s and cannot turn them off. "live" writes them with the LLM as Cicada
+    # asks; "final" answers the live updates at once with empty notes and writes only the final ones when the
+    # meeting ends; "off" answers every request with empty notes. The GPU then stays free for the conversation.
+    notes_mode: str = "live"
+    # Largest context (tokens) asked of Ollama for a notes request; see llm.notes_num_ctx.
+    notes_max_ctx: int = 32768
 
     # Listening (speech to text) with faster-whisper.
     hear_model_id: str = "local-hearing"  # the name you type in Cicada's Listening > Model
@@ -110,7 +130,8 @@ class Settings:
             translate_model=_str("TRANSLATE_MODEL", d.translate_model),
             ollama_keep_alive=_str("OLLAMA_KEEP_ALIVE", d.ollama_keep_alive),
             ollama_num_ctx=_int("OLLAMA_NUM_CTX", d.ollama_num_ctx),
-            notes_enabled=_bool("NOTES_ENABLED", d.notes_enabled),
+            notes_mode=_notes_mode(d.notes_mode),
+            notes_max_ctx=_int("NOTES_MAX_CTX", d.notes_max_ctx),
             translate_engine=_str("TRANSLATE_ENGINE", d.translate_engine),
             opus_mt_pairs=_str("OPUS_MT_PAIRS", d.opus_mt_pairs),
             opus_mt_device=_str("OPUS_MT_DEVICE", d.opus_mt_device),

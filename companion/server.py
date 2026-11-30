@@ -38,8 +38,9 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
                turns: GpuTurns | None = None, translator: OpusMT | None = None,
                glossary: Glossary | None = None) -> FastAPI:
     state = State()
+    llm.glossary = glossary  # its phrases go out as terms with the empty live notes
     # With OPUS-MT and no notes, nothing needs the LLM in a meeting: leave Ollama unloaded and its GPU memory free.
-    needs_llm = translator is None or settings.notes_enabled
+    needs_llm = translator is None or settings.notes_mode == "live"
     if voice is not None:
         turns = turns or GpuTurns()
         llm.turns = turns  # notes wait while you are being voiced

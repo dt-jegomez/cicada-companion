@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import re
 import time
@@ -27,9 +28,9 @@ BACKGROUND_MIN_TOKENS = 2000
 # during its first 40 s; it always starts by 50 s, so its last run (7-17 s on an 8 GB GPU) still ends in time.
 NOTES_CANCELLABLE_FOR = 40.0
 NOTES_START_BY = 50.0
-# What Cicada gets when notes are off. Notes.cs drops notes with no summary and no topics ("failed" banner) and
-# checks they are written in the notes language; a dash is neither empty nor in any language, so it passes.
-NO_NOTES = '{"title": "", "summary": "—", "topics": [], "terms": []}'
+NOTES_MIN_CTX = 8192
+NOTES_CHARS_PER_TOKEN = 3  # conservative for Spanish and tagged transcript lines
+NOTES_TERMS = 20  # in `final` mode the empty live notes carry up to this many glossary phrases as terms
 # Cicada gives up on a sentence after 20 s (listening) or 6-30 s (text), and on notes after 90 s. Waiting longer
 # only leaves Ollama working for nobody while new sentences queue behind; closing the request makes it stop.
 INTERACTIVE_TIMEOUT = 18.0
@@ -43,6 +44,54 @@ def max_tokens_of(body: dict) -> int:
 def is_background(body: dict) -> bool:
     """Long requests that can wait, such as the meeting notes."""
     return max_tokens_of(body) >= BACKGROUND_MIN_TOKENS
+
+
+# How Cicada words its notes prompts (windows/src/Cicada.Core/Notes.cs, the same in Notes.swift on Mac). The system
+# prompt opens "You keep notes for a meeting that is still going on. Update them with the new lines" (live) or
+# "...that has just ended. Rewrite them from the whole transcript" / "...It was long, so it is noted in parts..."
+# (final, and its parts); the merge of the parts has the user message "Merge the notes. Write them in <lang>.".
+# Only the opening of the system prompt is searched: the transcript that follows could say anything.
+FINAL_MARKER = "has just ended"
+LIVE_MARKER = "is still going on"
+MERGE_MARKER = "merge the notes"
+PROMPT_OPENING_CHARS = 400
+
+
+def notes_kind(body: dict, warn=None) -> str | None:
+    """None for anything that is not a notes request, else "live" or "final". Unknown wording counts as live, so
+    the LLM is never loaded mid-meeting by a prompt we do not understand; `warn` is called then."""
+    if not is_background(body):
+        return None
+    system, user = "", ""
+    for m in body.get("messages") or []:
+        if not isinstance(m, dict):
+            continue
+        text = protocol.text_of(m.get("content"))
+        if m.get("role") == "system" and not system:
+            system = text
+        elif m.get("role") == "user":
+            user = text
+    opening = system[:PROMPT_OPENING_CHARS].lower()
+    if FINAL_MARKER in opening or user.strip().lower().startswith(MERGE_MARKER):
+        return "final"
+    if LIVE_MARKER in opening:
+        return "live"
+    if warn:
+        warn()
+    return "live"
+
+
+def notes_num_ctx(messages: list[dict], max_tokens: int, max_ctx: int, warn=None) -> int:
+    """Context for a notes request: the next power of two >= prompt tokens (chars / 3) + the reserved output,
+    at least NOTES_MIN_CTX and at most `max_ctx` (`warn` is called with the wanted size when it is cut)."""
+    chars = sum(len(m.get("content") or "") for m in messages)
+    wanted = chars // NOTES_CHARS_PER_TOKEN + 1 + max_tokens
+    ctx = max(NOTES_MIN_CTX, 1 << (wanted - 1).bit_length())
+    if ctx > max_ctx:
+        if warn:
+            warn(wanted)
+        return max_ctx
+    return ctx
 
 
 class LLMError(Exception):
@@ -61,6 +110,24 @@ class Ollama:
         # translations, so a sentence never waits 10-15 s behind the notes.
         self._background = asyncio.Semaphore(1)
         self.turns = None  # GpuTurns when the cloned voice is on: notes then wait for the voice
+        self.glossary = None  # Glossary: its phrases travel as terms with the empty live notes of `final` mode
+        self._warned_unknown_notes = False
+
+    def _empty_notes(self, with_terms: bool) -> str:
+        # Notes.cs drops notes with no summary and no topics ("failed" banner) and checks they are written in the
+        # notes language; a dash is neither empty nor in any language, so it passes.
+        terms: list[dict] = []
+        if with_terms and self.glossary is not None:
+            try:
+                terms = [{"name": p, "note": "", "heard": ""} for p in self.glossary.phrases(NOTES_TERMS)]
+            except Exception as e:  # noqa: BLE001 - a broken glossary must not break the notes request
+                log.warning("glossary terms for the empty notes failed (%s); sending none", e)
+        return json.dumps({"title": "", "summary": "—", "topics": [], "terms": terms}, ensure_ascii=False)
+
+    def _warn_unknown_notes(self) -> None:
+        if not self._warned_unknown_notes:
+            self._warned_unknown_notes = True
+            log.warning("notes prompt not recognized (Cicada changed its wording?): treated as live notes")
 
     async def close(self) -> None:
         await self.client.aclose()
@@ -94,8 +161,10 @@ class Ollama:
 
     async def chat(self, model: str, messages: list[dict], *, max_tokens: int = 1024,
                    temperature: float = 0.2, json_mode: bool = False,
-                   timeout: float = INTERACTIVE_TIMEOUT) -> dict:
+                   timeout: float = INTERACTIVE_TIMEOUT, num_ctx: int | None = None) -> dict:
         options: dict[str, Any] = {"temperature": temperature, "num_predict": max_tokens, **self._load_options()}
+        if num_ctx:
+            options["num_ctx"] = num_ctx  # notes only: translations keep OLLAMA_NUM_CTX
         limit = httpx.Timeout(timeout, connect=5)
         body: dict[str, Any] = {
             "model": model,
@@ -125,13 +194,21 @@ class Ollama:
     async def complete(self, body: dict) -> dict:
         """An OpenAI chat request (text only) answered by Ollama, in OpenAI shape."""
         model = str(body.get("model") or self.settings.translate_model)
-        if is_background(body) and not self.settings.notes_enabled:
-            return protocol.chat_completion(model, NO_NOTES)
+        kind = notes_kind(body, self._warn_unknown_notes)
+        mode = self.settings.notes_mode
+        if kind and (mode == "off" or (mode == "final" and kind == "live")):
+            return protocol.chat_completion(model, self._empty_notes(mode == "final"))
         messages = [
             {"role": m.get("role", "user"), "content": protocol.text_of(m.get("content"))}
             for m in body.get("messages") or [] if isinstance(m, dict)
         ]
         fmt = body.get("response_format") or {}
+        num_ctx = None
+        if kind:
+            def too_long(wanted: int) -> None:
+                log.warning("notes need about %d tokens of context but NOTES_MAX_CTX is %d: they may fail",
+                            wanted, self.settings.notes_max_ctx)
+            num_ctx = notes_num_ctx(messages, max_tokens_of(body), self.settings.notes_max_ctx, too_long)
 
         def request():
             return self.chat(
@@ -141,6 +218,7 @@ class Ollama:
                 temperature=float(body.get("temperature", 0.2)),
                 json_mode=isinstance(fmt, dict) and fmt.get("type") in {"json_object", "json_schema"},
                 timeout=BACKGROUND_TIMEOUT if is_background(body) else INTERACTIVE_TIMEOUT,
+                num_ctx=num_ctx,
             )
 
         if is_background(body):

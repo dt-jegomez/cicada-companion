@@ -112,10 +112,10 @@ Para ver el uso: `nvidia-smi` y `ollama ps`.
 
 ### Configuración recomendada para conversar (8 GB)
 
-Si las actas no te interesan, no hace falta un modelo de lenguaje grande. Un modelo de traducción dedicado, [OPUS-MT](https://huggingface.co/Helsinki-NLP/opus-mt-es-en) (Helsinki-NLP, Apache-2.0), traduce español↔inglés en CPU: pesa 76 MB por dirección, tarda 0,08–0,2 s por frase y no usa memoria de GPU. Como solo traduce, nunca responde una pregunta en lugar de traducirla. En `.env`:
+Si no quieres que las actas ocupen la GPU durante la reunión, no hace falta un modelo de lenguaje grande. Un modelo de traducción dedicado, [OPUS-MT](https://huggingface.co/Helsinki-NLP/opus-mt-es-en) (Helsinki-NLP, Apache-2.0), traduce español↔inglés en CPU: pesa 76 MB por dirección, tarda 0,08–0,2 s por frase y no usa memoria de GPU. Como solo traduce, nunca responde una pregunta en lugar de traducirla. En `.env`:
 
 ```
-NOTES_ENABLED=false
+NOTES_MODE=final
 TRANSLATE_ENGINE=opus-mt
 VOICE_ENABLED=true
 VOICE_ENGINE=turbo
@@ -138,9 +138,19 @@ Calidad, con 10 frases de reunión: OPUS-MT las tradujo todas. Es más literal q
 
 ### Si las actas no te interesan
 
-Cicada escribe actas (notas de la reunión: temas, decisiones, tareas) cada 45 s y no tiene opción para apagarlas. Cada acta ocupa Ollama y la GPU durante 7–17 s. Con `NOTES_ENABLED=false` en `.env`, el companion le contesta a Cicada al instante con un acta vacía (un "—") sin llamar a Ollama, y toda la GPU queda para la conversación: escuchar, traducir y tu voz. Cicada no muestra error; la ventana de notas solo dice "—". La lista de nombres que Cicada saca de las actas para corregir la transcripción también queda vacía.
+Cicada escribe actas (notas de la reunión: temas, decisiones, tareas) cada 45 s y no tiene opción para apagarlas. Cada acta ocupa Ollama y la GPU durante 7–17 s. El companion lo resuelve con `NOTES_MODE` en `.env`:
 
-Medido con `NOTES_ENABLED=false`, `VOICE_ENGINE=turbo`, `VOICE_DTYPE=bfloat16` y `WHISPER_COMPUTE_TYPE=int8_float16` (7,5 GB), con Cicada pidiendo actas al mismo tiempo:
+| `NOTES_MODE` | Durante la reunión | Al terminar |
+|---|---|---|
+| `final` (**recomendado**) | acta vacía al instante, sin llamar a Ollama; la GPU queda para la conversación | el modelo escribe el acta completa |
+| `off` | acta vacía | acta vacía (la reunión termina sin resumen) |
+| `live` | el modelo escribe cada acta que Cicada pide | igual |
+
+Con acta vacía (un "—") Cicada no muestra error; la ventana de notas solo dice "—". El companion distingue las actas en vivo de las finales por el texto del prompt de Cicada; si Cicada cambia ese texto, las trata como en vivo (nunca carga el modelo a mitad de reunión) y lo avisa una vez en el log. En `final`, las actas vacías llevan hasta 20 frases de tu glosario como nombres, para que Cicada las siga pasando a Whisper. En `final` con `TRANSLATE_ENGINE=opus-mt`, Ollama no se carga al arrancar: se carga cuando termina la reunión.
+
+`NOTES_ENABLED` está **obsoleto**: se sigue leyendo si no hay `NOTES_MODE` (`false` = `off`, `true` = `live`), y `NOTES_MODE` gana si están los dos.
+
+Medido con `NOTES_MODE=off`, `VOICE_ENGINE=turbo`, `VOICE_DTYPE=bfloat16` y `WHISPER_COMPUTE_TYPE=int8_float16` (7,5 GB), con Cicada pidiendo actas al mismo tiempo:
 
 | | Tiempo |
 |---|---|
@@ -148,9 +158,26 @@ Medido con `NOTES_ENABLED=false`, `VOICE_ENGINE=turbo`, `VOICE_DTYPE=bfloat16` y
 | Tu voz: dices 7 s en español → la sala te escucha | **2,65–3,5 s** (mediana 2,8), pausas ≤ 0,4 s |
 | Tu voz: dices 3 s → la sala te escucha | 3,2–4,8 s |
 
-### Con actas
+### Actas finales al terminar la reunión
 
-Durante la reunión, Cicada actualiza las actas con pedidos grandes: unos 2000 tokens de entrada y hasta 6000 de salida, que tardan 7–17 s. Si Ollama atiende de a un pedido, tu frase espera a que termine el acta. El companion reconoce esos pedidos (`max_tokens` ≥ 2000), deja pasar **una sola acta a la vez** y, con `OLLAMA_NUM_PARALLEL=2`, siempre queda un lugar libre para traducir. Cada acta deja en el log una línea `notes …s`.
+Con `NOTES_MODE=final` el acta completa se escribe cuando termina la reunión, con la GPU libre. Medido en la RTX 4060 Laptop de 8 GB con Whisper y la voz cargados (detalle en `docs/notes-device.md`, repetible con `scripts
+otes-bench.py`):
+
+| | Tiempo | Pico de VRAM |
+|---|---|---|
+| Reunión de 30 min en GPU | ≈ 76 s | 7,77 GB de 8,19 GB |
+| Reunión de 15 min en GPU | ≈ 53 s | 7,32 GB |
+| Reunión de 15 min en CPU | no termina en 120 s | — |
+
+Por eso las actas se quedan en la GPU. Cosas a saber:
+
+- **Cicada espera 90 s por intento** (y solo parte la reunión en trozos si dura más de 100 min). En 8 GB, una reunión de más de ~35 min puede no entrar en 90 s y el acta final fallar; no se puede arreglar en el companion sin empeorar el acta (ver `docs/upstream-issues.md`).
+- El margen de VRAM es de ~0,4 GB. Si Ollama avisa que se queda sin memoria, usa `VOICE_DTYPE=bfloat16` (−0,4 GB, misma velocidad).
+- Cada acta pide su propio contexto a Ollama: la siguiente potencia de dos ≥ (caracteres del pedido / 3) + los tokens de salida reservados, entre 8192 y `NOTES_MAX_CTX` (por defecto 32768). Una reunión de 30 min necesita 16384; `OLLAMA_NUM_CTX` (p. ej. 2048) sigue valiendo solo para las traducciones. Si el pedido pasa de `NOTES_MAX_CTX`, el companion lo recorta y avisa en el log que el acta puede fallar. Ollama recarga el modelo al cambiar de contexto (~3,6 s).
+
+### Con actas (`NOTES_MODE=live`)
+
+En este modo, durante la reunión, Cicada actualiza las actas con pedidos grandes: unos 2000 tokens de entrada y hasta 6000 de salida, que tardan 7–17 s. Si Ollama atiende de a un pedido, tu frase espera a que termine el acta. El companion reconoce esos pedidos (`max_tokens` ≥ 2000), deja pasar **una sola acta a la vez** y, con `OLLAMA_NUM_PARALLEL=2`, siempre queda un lugar libre para traducir. Cada acta deja en el log una línea `notes …s`.
 
 Medido en una RTX 4060 de 8 GB con `scripts\contention.py` (frase de 8 s, un acta de 2400 tokens en curso):
 

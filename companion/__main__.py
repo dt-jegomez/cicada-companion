@@ -39,7 +39,10 @@ def main() -> None:
                         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s", datefmt="%H:%M:%S")
     quiet_libraries(args.debug)
 
-    settings = Settings.from_env()
+    try:
+        settings = Settings.from_env()
+    except ValueError as e:
+        parser.error(str(e))
     overrides = {}
     if args.host:
         overrides["host"] = args.host
