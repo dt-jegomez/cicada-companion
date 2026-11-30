@@ -15,3 +15,4 @@ voices/*
 .claude/settings.local.json
 # voice A/B listening test output
 voice-ab/
+debug-clips/

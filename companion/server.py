@@ -12,6 +12,8 @@ import asyncio
 import json
 import logging
 import time
+from datetime import datetime
+from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, Iterator
 
@@ -113,12 +115,34 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
             log.warning("Ollama: HTTP %s %s", e.status, e.message)
             return JSONResponse(protocol.error(e.message), status_code=e.status)
 
+    def _report_empty(req: protocol.HearRequest, heard) -> None:
+        log.info("hear %.1fs audio: nothing heard (peak %.1f dBFS, rms %.1f dBFS, %d segments, %d dropped, "
+                 "hint %s, %d names)", heard.seconds, heard.peak_db, heard.rms_db, heard.segments, heard.dropped,
+                 req.hint, len(req.names))
+        if heard.dropped_texts:
+            log.info("hear dropped by the no-speech filter: %s", " | ".join(heard.dropped_texts))
+        if settings.hear_debug_dir:
+            try:
+                folder = Path(settings.hear_debug_dir)
+                folder.mkdir(parents=True, exist_ok=True)
+                name = datetime.now().strftime("%Y%m%d-%H%M%S-%f") + ".wav"
+                x = audio.for_whisper(req.audio)
+                (folder / name).write_bytes(audio.wav_bytes(audio.to_pcm16(x), audio.HEAR_RATE))
+                (folder / name).with_suffix(".json").write_text(json.dumps(
+                    {"hint": req.hint, "target": req.target, "names": req.names, "wav_bytes": len(req.audio)},
+                    ensure_ascii=False, indent=1), encoding="utf-8")
+                log.info("hear saved the empty clip to %s", folder / name)
+            except Exception as e:  # noqa: BLE001 - diagnostics must never break a request
+                log.warning("could not save the empty clip: %s", e)
+
     async def _hear(req: protocol.HearRequest) -> tuple[dict, str]:
         model = req.model or settings.hear_model_id
         started = time.perf_counter()
         heard = await asyncio.to_thread(hearer.transcribe, req.audio, req.hint, req.names)
         heard_at = time.perf_counter()
         if not heard.text:
+            if req.three_lines:
+                _report_empty(req, heard)
             return protocol.chat_completion(model, protocol.nothing_heard(req)), _timing(heard_at - started, 0.0)
         if not req.three_lines:
             return protocol.chat_completion(model, heard.text), _timing(heard_at - started, 0.0)

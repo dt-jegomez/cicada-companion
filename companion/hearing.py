@@ -14,6 +14,7 @@ from typing import Protocol
 import numpy as np
 
 from . import audio, languages
+from .protocol import clean_names
 from .config import Settings
 
 log = logging.getLogger("companion.hearing")
@@ -22,12 +23,46 @@ MIN_SECONDS = 0.3
 LOW_CONFIDENCE = 0.6  # below this, trust Cicada's hint about the meeting language
 
 
+SILENCE_DB = -120.0
+
+
+def levels_db(samples) -> tuple[float, float]:
+    """Peak and RMS of float samples in dBFS (-120 for silence)."""
+    if len(samples) == 0:
+        return SILENCE_DB, SILENCE_DB
+    x = np.asarray(samples, dtype=np.float64)
+    peak = float(np.abs(x).max())
+    rms = float(np.sqrt(np.mean(x * x)))
+    db = lambda v: max(SILENCE_DB, 20.0 * float(np.log10(v))) if v > 0 else SILENCE_DB  # noqa: E731
+    return db(peak), db(rms)
+
+
 @dataclass
 class Transcript:
     text: str
     language: str  # BCP-47
     confidence: float
     seconds: float
+    # Diagnostics, for telling "silent clip" from "VAD removed it" from "the no-speech filter dropped it".
+    peak_db: float = SILENCE_DB
+    rms_db: float = SILENCE_DB
+    segments: int = 0  # segments Whisper produced (after its VAD)
+    dropped: int = 0  # of those, dropped by the no-speech filter
+    dropped_texts: tuple[str, ...] = ()
+
+
+def prompt_names(names, limit: int = 200) -> str | None:
+    """Whisper's initial_prompt from Cicada's names: spellings only, whole names, at most `limit` characters.
+
+    A "()" or a note in the prompt makes large-v3-turbo return no segments for real speech.
+    """
+    out = ""
+    for name in clean_names(names):
+        joined = f"{out}, {name}" if out else name
+        if len(joined) > limit:
+            break
+        out = joined
+    return out or None
 
 
 class Hearer(Protocol):
@@ -103,25 +138,28 @@ class WhisperHearer:
         self.load()
         samples = audio.for_whisper(wav)
         seconds = len(samples) / audio.HEAR_RATE
+        peak_db, rms_db = levels_db(samples)
         if seconds < MIN_SECONDS or float(abs(samples).max(initial=0.0)) < 1e-4:
-            return Transcript("", hint or "en", 0.0, seconds)
+            return Transcript("", hint or "en", 0.0, seconds, peak_db, rms_db)
 
-        prompt = ", ".join(names)[:200] or None
+        prompt = prompt_names(names)
         allowed = self.settings.meeting_languages()
         with self._lock:
-            text, lang, confidence, ranked = self._run(samples, None, prompt)
+            text, lang, confidence, ranked, stats = self._run(samples, None, prompt)
             hinted = languages.to_whisper(hint)
             if allowed and lang not in allowed:
                 # Whisper heard "gracias" as Italian "grazie": take the likeliest language the meeting is in.
                 best = next((code for code, _ in ranked if code in allowed), hinted or sorted(allowed)[0])
                 log.info("Whisper heard %s; taking %s, a language of this meeting", lang, best)
-                text, lang, confidence, _ = self._run(samples, best, prompt)
+                text, lang, confidence, _, stats = self._run(samples, best, prompt)
             elif hinted and confidence < LOW_CONFIDENCE and languages.base(lang) != hinted:
                 # Short clips fool Whisper's language detection; Cicada knows what the meeting is in.
-                text, lang, confidence, _ = self._run(samples, hinted, prompt)
-        return Transcript(text, languages.from_whisper(lang), confidence, seconds)
+                text, lang, confidence, _, stats = self._run(samples, hinted, prompt)
+        total, dropped = stats
+        return Transcript(text, languages.from_whisper(lang), confidence, seconds, peak_db, rms_db,
+                          total, len(dropped), tuple(t[:80] for t in dropped[:5]))
 
-    def _run(self, samples, language: str | None, prompt: str | None) -> tuple[str, str, float, list]:
+    def _run(self, samples, language: str | None, prompt: str | None) -> tuple[str, str, float, list, tuple[int, list[str]]]:
         s = self.settings
         segments, info = self._model.transcribe(
             samples,
@@ -131,12 +169,16 @@ class WhisperHearer:
             condition_on_previous_text=False,
             initial_prompt=prompt,
         )
-        kept = [
-            seg.text.strip()
-            for seg in segments
+        kept: list[str] = []
+        dropped: list[str] = []
+        total = 0
+        for seg in segments:
+            total += 1
             # Whisper invents words in near-silence; drop segments it is unsure contain speech.
-            if not (seg.no_speech_prob > 0.6 and seg.avg_logprob < -1.0)
-        ]
+            if seg.no_speech_prob > 0.6 and seg.avg_logprob < -1.0:
+                dropped.append(seg.text.strip())
+            else:
+                kept.append(seg.text.strip())
         confidence = 1.0 if language else float(info.language_probability)
         ranked = sorted(getattr(info, "all_language_probs", None) or [], key=lambda p: -p[1])
-        return " ".join(t for t in kept if t).strip(), info.language, confidence, ranked
+        return " ".join(t for t in kept if t).strip(), info.language, confidence, ranked, (total, dropped)

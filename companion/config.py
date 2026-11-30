@@ -109,6 +109,9 @@ class Settings:
     voice_exaggeration: float = 0.5
     voice_first_piece_chars: int = 40  # the first sentence is cut near here so the room hears you sooner; 0 = off
 
+    # When set, each clip that comes back empty is saved there as a 16 kHz WAV, to find out why. Empty = off.
+    hear_debug_dir: str = ""
+
     preload: bool = True  # load the models at start-up so the first request does not time out
 
     def meeting_languages(self) -> set[str]:
@@ -155,5 +158,6 @@ class Settings:
             voice_cfg_weight=_float("VOICE_CFG_WEIGHT", d.voice_cfg_weight),
             voice_exaggeration=_float("VOICE_EXAGGERATION", d.voice_exaggeration),
             voice_first_piece_chars=_int("VOICE_FIRST_PIECE_CHARS", d.voice_first_piece_chars),
+            hear_debug_dir=os.environ.get("HEAR_DEBUG_DIR", d.hear_debug_dir).strip(),
             preload=_bool("PRELOAD", d.preload),
         )

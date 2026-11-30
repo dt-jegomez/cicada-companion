@@ -24,6 +24,18 @@ from typing import Any
 
 from . import languages
 
+_NOTE = re.compile(r"\s*\([^()]*\)\s*$")
+
+
+def clean_names(names) -> list[str]:
+    """Names as spellings: drop Cicada's trailing "(note)" (even an empty "()"), blanks and repeats."""
+    seen: dict[str, str] = {}
+    for n in names:
+        n = _NOTE.sub("", n).strip()
+        if n:
+            seen.setdefault(n.casefold(), n)
+    return list(seen.values())
+
 _TARGET = re.compile(r"translation into ([^>\n]+)>")
 _INTERPRET = re.compile(r"interpret meeting audio into ([^.\n]+)\.")
 _HINT = re.compile(r"mostly been in ([^;\n]+);")
