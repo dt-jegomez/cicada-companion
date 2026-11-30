@@ -8,3 +8,6 @@ models/
 # your voice samples stay on your PC
 voices/*
 !voices/README.md
+# Claude Code: worktrees and personal settings
+.claude/worktrees/
+.claude/settings.local.json
