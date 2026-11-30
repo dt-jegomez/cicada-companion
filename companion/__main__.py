@@ -9,6 +9,7 @@ import os
 import uvicorn
 
 from .config import Settings
+from .glossary import Glossary
 from .hearing import WhisperHearer
 from .llm import Ollama
 from .server import create_app
@@ -62,7 +63,8 @@ def main() -> None:
     elif settings.translate_engine != "ollama":
         parser.error(f"TRANSLATE_ENGINE must be ollama or opus-mt, not {settings.translate_engine!r}")
 
-    app = create_app(settings, WhisperHearer(settings), Ollama(settings), voice, translator=translator)
+    app = create_app(settings, WhisperHearer(settings), Ollama(settings), voice, translator=translator,
+                     glossary=Glossary(settings.glossary_path))
     uvicorn.run(app, host=settings.host, port=settings.port, log_level="warning")
 
 

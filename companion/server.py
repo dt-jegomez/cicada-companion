@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import audio, languages, protocol
 from .config import Settings
+from .glossary import Glossary
 from .hearing import Hearer
 from .llm import LLMError, Ollama
 from .translation import OpusMT
@@ -34,7 +35,8 @@ class State:
 
 
 def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | None,
-               turns: GpuTurns | None = None, translator: OpusMT | None = None) -> FastAPI:
+               turns: GpuTurns | None = None, translator: OpusMT | None = None,
+               glossary: Glossary | None = None) -> FastAPI:
     state = State()
     # With OPUS-MT and no notes, nothing needs the LLM in a meeting: leave Ollama unloaded and its GPU memory free.
     needs_llm = translator is None or settings.notes_enabled
@@ -74,7 +76,8 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
     async def health() -> dict:
         return {"ok": True, "hear_model": settings.hear_model_id, "hear_device": getattr(hearer, "device", None),
                 "translate_model": settings.translate_model,
-                "voice": settings.voice_model_id if voice else None}
+                "voice": settings.voice_model_id if voice else None,
+                "glossary": glossary.status() if glossary else {"entries": {}, "skipped": 0}}
 
     @app.get("/v1/models")
     async def models() -> dict:
@@ -140,9 +143,20 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
     async def _translate(text: str, source: str | None, target: str | None, target_name: str,
                          names: list[str]) -> str:
         """OPUS-MT when it has the pair, else the LLM."""
+        terms = await _terms(text, source, target)
         if translator is not None and translator.pair(source, target):
-            return await asyncio.to_thread(translator.translate, text, source, target, names)
-        return await llm.translate(text, languages.name_for(source or "en"), target_name, names)
+            return await asyncio.to_thread(translator.translate, text, source, target, names, terms)
+        return await llm.translate(text, languages.name_for(source or "en"), target_name, names, terms)
+
+    async def _terms(text: str, source: str | None, target: str | None) -> list:
+        """Glossary entries in the text for this direction. A broken glossary never breaks a translation."""
+        if glossary is None or not source or not target:
+            return []
+        try:
+            return await asyncio.to_thread(glossary.match, text, source, target)
+        except Exception as e:  # noqa: BLE001
+            log.warning("glossary failed (%s); translating without it", e)
+            return []
 
     async def _answer_text(req: protocol.TextRequest) -> str | None:
         """Cicada's subtitle translations and settings check, without the LLM. None: let the LLM answer."""
@@ -154,7 +168,8 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
         if req.kind == "check-translate":
             source = languages.code_for(req.source_name or "")
             if translator.pair(source, target):
-                return await asyncio.to_thread(translator.translate, req.text, source, target)
+                terms = await _terms(req.text, source, target)
+                return await asyncio.to_thread(translator.translate, req.text, source, target, (), terms)
             return req.text  # the check only times this step; loading the LLM for it would take the GPU memory
         source = languages.code_for(req.source_name) if req.source_name else None
         if source is None:  # "the spoken language": the configured pair into this target
@@ -162,7 +177,8 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
                           None)
         if not translator.pair(source, target):
             return None
-        translation = await asyncio.to_thread(translator.translate, req.text, source, target, req.names)
+        terms = await _terms(req.text, source, target)
+        translation = await asyncio.to_thread(translator.translate, req.text, source, target, req.names, terms)
         if req.with_fixes:
             return json.dumps({"translation": translation, "fixes": []}, ensure_ascii=False)
         return translation

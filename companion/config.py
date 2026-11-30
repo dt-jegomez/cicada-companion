@@ -60,6 +60,8 @@ class Settings:
     opus_mt_device: str = "cpu"
     opus_mt_threads: int = 8
     models_dir: Path = Path("models")
+    # Your term translations (see glossary.example.txt). Empty = no glossary. Relative to where you start the server.
+    glossary_path: str = "glossary.txt"
 
     # Cicada asks for meeting notes every 45 s and cannot turn them off. False answers them at once with empty
     # notes, so the GPU stays free for the conversation (listening, translation and your voice).
@@ -114,6 +116,8 @@ class Settings:
             opus_mt_device=_str("OPUS_MT_DEVICE", d.opus_mt_device),
             opus_mt_threads=_int("OPUS_MT_THREADS", d.opus_mt_threads),
             models_dir=Path(_str("MODELS_DIR", str(d.models_dir))),
+            # Unlike _str, an empty value is meaningful here: it turns the glossary off.
+            glossary_path=os.environ.get("GLOSSARY_PATH", d.glossary_path).strip(),
             hear_model_id=_str("HEAR_MODEL_ID", d.hear_model_id),
             whisper_model=_str("WHISPER_MODEL", d.whisper_model),
             whisper_device=_str("WHISPER_DEVICE", d.whisper_device),

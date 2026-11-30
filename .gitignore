@@ -5,6 +5,8 @@ __pycache__/
 .env
 # converted translation models (OPUS-MT), made on first start
 models/
+# your glossary; copy glossary.example.txt to start
+glossary.txt
 # your voice samples stay on your PC
 voices/*
 !voices/README.md

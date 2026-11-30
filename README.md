@@ -196,6 +196,33 @@ Peor caso medido con Turbo (el acta empieza 3 s antes de que hables):
 
 Con Multilingual los tiempos varían entre 4 y 20 s aun sin actas. `qwen3.5:0.8b` no sirve para liberar memoria: dejó 3 de 8 frases sin traducir y confundió quién hacía qué en el acta. **Para tu voz en reuniones, usa `VOICE_ENGINE=turbo`**; la voz de Windows sigue siendo la más rápida (≈1,2–1,5 s).
 
+## Glosario
+
+OPUS-MT es literal y falla con términos de tu trabajo y con modismos: "tercer trimestre" sale *third trimester*, "staging" sale *tagging* y "quedamos así" sale *we'll be like this*. Un glosario le dice al companion cómo traducir esas frases, y las respeta tanto OPUS-MT como Ollama cuando traduce lo que oyes.
+
+Copia `glossary.example.txt` como `glossary.txt` (en la carpeta del companion, o apunta `GLOSSARY_PATH` en `.env` a otro archivo; vacío = sin glosario) y edítalo:
+
+```
+[es-en]
+tercer trimestre = third quarter
+staging = staging
+quedamos así = let's leave it at that
+
+[en-es]
+third quarter = tercer trimestre
+```
+
+- Cada sección `[es-en]` es una dirección: idioma que se oye → idioma al que se traduce. Una entrada por línea, `frase = traducción`, dividida en el primer `=`. Las líneas con `#` son comentarios.
+- Se ignoran mayúsculas y tildes, y solo coinciden palabras completas: "stage" no coincide con "staging".
+- Si dos entradas se solapan, gana la más larga.
+- No hay plurales ni conjugaciones: añade cada forma que necesites.
+- Evita entradas cortas o genéricas (`es = is`): reescribirían muchas frases. Mejor frases de varias palabras o términos propios.
+- El archivo se vuelve a leer al guardarlo, sin reiniciar; sirve en plena reunión. Las líneas mal escritas se saltan y se anotan en el log con su número.
+- `http://127.0.0.1:8765/health` muestra cuántas entradas hay por dirección y cuántas líneas se saltaron.
+- Para probarlo con los modelos reales: `.\.venv\Scripts\python.exe scripts\glossary-check.py`.
+
+No cubre los subtítulos que responde Ollama (cuando OPUS-MT no tiene el par): solo se aplica a lo que oyes y a los subtítulos que responde OPUS-MT.
+
 ## Solución de problemas
 
 | Síntoma | Causa probable y arreglo |

@@ -1,0 +1,37 @@
+# Glosario de ejemplo. Cópialo como glossary.txt (o apunta GLOSSARY_PATH a tu propio archivo) y edítalo.
+#
+# Formato:
+#   [es-en]            dirección: idioma que se oye -> idioma al que se traduce
+#   frase = traducción una entrada por línea; se divide en el primer "="
+#   # texto            comentario; las líneas vacías se ignoran
+#
+# Se ignoran mayúsculas y acentos, y solo coincide con palabras completas ("stage" no coincide con "staging").
+# Si dos entradas se solapan gana la más larga. No hay plurales ni conjugaciones: añade cada forma que necesites.
+# Evita entradas cortas o genéricas ("es = is"): reescribirían muchas frases. Mejor frases de varias palabras o
+# términos de tu trabajo. El archivo se vuelve a leer al guardarlo, sin reiniciar.
+
+[es-en]
+tercer trimestre = third quarter
+primer trimestre = first quarter
+cierre de trimestre = quarter close
+staging = staging
+deploy = deploy
+puesta en producción = go-live
+reunión de seguimiento = follow-up meeting
+quedamos así = let's leave it at that
+queda pendiente = this is still pending
+punto de acción = action item
+hoja de ruta = roadmap
+revisión de código = code review
+
+[en-es]
+third quarter = tercer trimestre
+first quarter = primer trimestre
+quarter close = cierre de trimestre
+staging = staging
+deploy = deploy
+go-live = puesta en producción
+follow-up meeting = reunión de seguimiento
+action item = punto de acción
+roadmap = hoja de ruta
+code review = revisión de código

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from companion import audio, languages, protocol
 from companion.config import Settings
+from companion.glossary import Glossary
 from companion.hearing import Transcript
 from companion.llm import Ollama
 from companion.server import create_app
@@ -564,14 +565,15 @@ class FakeOpus:
     def __init__(self, pairs=("es-en", "en-es")):
         from companion.translation import OpusMT
 
-        self.pairs, self.calls, self.loaded = list(pairs), [], False
+        self.pairs, self.calls, self.terms_seen, self.loaded = list(pairs), [], [], False
         self.pair = lambda s, t: OpusMT.pair(self, s, t)
 
     def load(self):
         self.loaded = True
 
-    def translate(self, text, source, target, names=()):
+    def translate(self, text, source, target, names=(), terms=()):
         self.calls.append((text, source, target, list(names)))
+        self.terms_seen.append([t.target for t in terms])
         return f"[{source}->{target}] {text}"
 
 
@@ -586,11 +588,12 @@ def subtitle_body(text, source="Spanish", target="English", fixes=False):
                          {"role": "user", "content": "JSON only." if fixes else "Translate."}]}
 
 
-def opus_client(notes=False, pairs=("es-en", "en-es")):
+def opus_client(notes=False, pairs=("es-en", "en-es"), glossary=None):
     settings = Settings(preload=True, notes_enabled=notes, translate_engine="opus-mt")
     seen: list[dict] = []
     opus = FakeOpus(pairs)
-    return TestClient(create_app(settings, FakeHearer(), fake_ollama(settings, seen), None, translator=opus)), seen, opus
+    app = create_app(settings, FakeHearer(), fake_ollama(settings, seen), None, translator=opus, glossary=glossary)
+    return TestClient(app), seen, opus
 
 
 def test_opus_translates_what_you_say_and_ollama_is_never_loaded():
@@ -907,3 +910,167 @@ def test_speech_without_voice_is_404_so_cicada_uses_windows_voice():
     client, _ = make_client()
     r = client.post("/v1/audio/speech", json={"input": "Hello", "voice": "juan"})
     assert r.status_code == 404
+
+
+# --- glossary ---------------------------------------------------------------------------------------
+
+def write_glossary(tmp_path, text):
+    path = tmp_path / "glossary.txt"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+GLOSSARY = """# comment
+[es-en]
+tercer trimestre = third quarter
+trimestre = quarter
+staging = staging
+quedamos asi = let's leave it at that
+
+[en-es]
+third quarter = tercer trimestre
+"""
+
+
+def test_glossary_setting_empty_disables_and_default_is_glossary_txt(monkeypatch):
+    monkeypatch.delenv("GLOSSARY_PATH", raising=False)
+    assert Settings.from_env(env_file=None).glossary_path == "glossary.txt"
+    monkeypatch.setenv("GLOSSARY_PATH", "")
+    assert Settings.from_env(env_file=None).glossary_path == ""
+    monkeypatch.setenv("GLOSSARY_PATH", "mine.txt")
+    assert Settings.from_env(env_file=None).glossary_path == "mine.txt"
+
+
+def test_glossary_loads_entries_per_direction(tmp_path):
+    g = Glossary(write_glossary(tmp_path, GLOSSARY))
+    assert g.status() == {"entries": {"en-es": 1, "es-en": 4}, "skipped": 0}
+
+
+def test_glossary_without_file_or_path_is_empty(tmp_path):
+    for path in (tmp_path / "missing.txt", None, ""):
+        g = Glossary(path)
+        assert g.match("tercer trimestre", "es", "en") == []
+        assert g.status() == {"entries": {}, "skipped": 0}
+
+
+def test_glossary_skips_malformed_lines_and_logs_numbers(tmp_path, caplog):
+    text = "orphan = line\n[es-en]\nno equals sign\nstaging =\n= nothing\n[bad header\nok = fine\n"
+    with caplog.at_level("WARNING", logger="companion.glossary"):
+        g = Glossary(write_glossary(tmp_path, text))
+    # "orphan" (1), no equals (3), empty target (4), empty source (5), bad header (6); "ok = fine" is outside a section
+    # because the bad header closed the previous one (7).
+    assert g.status() == {"entries": {}, "skipped": 6}
+    for number in (1, 3, 4, 5, 6, 7):
+        assert any(f"line {number} " in r.getMessage() for r in caplog.records)
+    good = Glossary(write_glossary(tmp_path, "[es-en]\nnot valid\nok = fine\n"))
+    assert good.status() == {"entries": {"es-en": 1}, "skipped": 1}
+    assert [t.target for t in good.match("Ok", "es", "en")] == ["fine"]
+
+
+def test_glossary_match_ignores_case_and_accents_and_returns_spans(tmp_path):
+    g = Glossary(write_glossary(tmp_path, GLOSSARY))
+    text = "Bueno, Quedamos así."
+    [term] = g.match(text, "es", "en")
+    assert (term.source, term.target) == ("quedamos asi", "let's leave it at that")
+    assert text[term.start:term.end] == "Quedamos así"
+
+
+def test_glossary_match_only_whole_words(tmp_path):
+    g = Glossary(write_glossary(tmp_path, "[es-en]\nstage = stage\n"))
+    assert g.match("El staging está caído", "es", "en") == []
+    assert len(g.match("El stage está caído", "es", "en")) == 1
+
+
+def test_glossary_longest_entry_wins_and_terms_are_ordered(tmp_path):
+    g = Glossary(write_glossary(tmp_path, GLOSSARY))
+    terms = g.match("En el tercer trimestre y el trimestre siguiente, staging", "es", "en")
+    assert [t.target for t in terms] == ["third quarter", "quarter", "staging"]
+    assert [t.start for t in terms] == sorted(t.start for t in terms)
+
+
+def test_glossary_uses_base_language_codes(tmp_path):
+    g = Glossary(write_glossary(tmp_path, GLOSSARY))
+    assert len(g.match("el tercer trimestre", "es-CO", "en-US")) == 1
+    assert g.match("el tercer trimestre", "es", "fr") == []
+    assert g.match("third quarter", "en", "es")[0].target == "tercer trimestre"
+
+
+def test_glossary_reloads_when_the_file_changes(tmp_path):
+    path = write_glossary(tmp_path, "[es-en]\nstaging = staging\n")
+    g = Glossary(path)
+    assert g.match("Revisen QA", "es", "en") == []
+    path.write_text("[es-en]\nstaging = staging\nQA = QA\nmalformed\n", encoding="utf-8")  # size changes
+    assert [t.target for t in g.match("Revisen QA", "es", "en")] == ["QA"]
+    assert g.status() == {"entries": {"es-en": 2}, "skipped": 1}
+    path.unlink()
+    assert g.match("Revisen QA", "es", "en") == []
+    assert g.status() == {"entries": {}, "skipped": 0}
+
+
+def test_glossary_example_file_loads_without_skipped_lines():
+    g = Glossary(Path(__file__).resolve().parent.parent / "glossary.example.txt")
+    status = g.status()
+    assert status["skipped"] == 0 and status["entries"]["es-en"] >= 10 and status["entries"]["en-es"] >= 5
+    assert g.match("Cerramos el tercer trimestre", "es", "en")[0].target == "third quarter"
+    assert g.match("Staging is down", "en", "es")[0].target == "staging"
+    assert g.match("Bueno, quedamos así", "es", "en")[0].target == "let's leave it at that"
+
+
+# --- glossary in the server -------------------------------------------------------------------------
+
+def server_glossary(tmp_path, text="[es-en]\nreporte = report card\n[en-es]\nreport = informe\n"):
+    return Glossary(write_glossary(tmp_path, text))
+
+
+def test_listening_gives_opus_the_glossary_terms(tmp_path):
+    client, _, opus = opus_client(glossary=server_glossary(tmp_path))
+    with client:
+        client.post("/v1/chat/completions", json=hear_body())
+    assert opus.terms_seen == [["report card"]]
+
+
+def test_cicadas_subtitles_give_opus_the_glossary_terms(tmp_path):
+    client, _, opus = opus_client(glossary=server_glossary(tmp_path))
+    client.post("/v1/chat/completions", json=subtitle_body("Envío el reporte."))
+    client.post("/v1/chat/completions", json=subtitle_body("Send the report.", "English", "Spanish"))
+    client.post("/v1/chat/completions", json=subtitle_body("Nada especial."))
+    assert opus.terms_seen == [["report card"], ["informe"], []]
+
+
+def test_a_broken_glossary_never_breaks_a_translation():
+    class Broken:
+        def match(self, *a):
+            raise OSError("disk")
+
+    client, _, opus = opus_client(glossary=Broken())
+    with client:
+        r = client.post("/v1/chat/completions", json=hear_body())
+    assert "[es->en]" in r.json()["choices"][0]["message"]["content"] and opus.terms_seen == [[]]
+
+
+def test_ollama_translation_gets_the_glossary_terms(tmp_path):
+    settings = Settings(preload=False)
+    seen: list[dict] = []
+    app = create_app(settings, FakeHearer(), fake_ollama(settings, seen), None, glossary=server_glossary(tmp_path))
+    with TestClient(app) as client:
+        client.post("/v1/chat/completions", json=hear_body())
+    system = seen[-1]["messages"][0]["content"]
+    assert "Translate these terms" in system and "report card" in system
+
+
+def test_health_shows_the_glossary(tmp_path):
+    text = "[es-en]\na = b\nc = d\ne = f\n[en-es]\ng = h\ni = j\nthis line is bad\n"
+    client, _, _ = opus_client(glossary=server_glossary(tmp_path, text))
+    assert client.get("/health").json()["glossary"] == {"entries": {"en-es": 2, "es-en": 3}, "skipped": 1}
+    plain, _, _ = opus_client()
+    assert plain.get("/health").json()["glossary"] == {"entries": {}, "skipped": 0}
+
+
+def test_the_readme_glossary_example_loads_without_skipped_lines(tmp_path):
+    import re
+
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    section = readme.split("## Glosario", 1)[1].split("\n## ", 1)[0]
+    block = re.search(r"```\n(\[es-en\].*?)```", section, re.S).group(1)
+    status = server_glossary(tmp_path, block).status()
+    assert status["skipped"] == 0 and status["entries"]

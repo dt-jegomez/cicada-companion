@@ -7,12 +7,14 @@ import contextlib
 import logging
 import re
 import time
+from collections.abc import Sequence
 from typing import Any
 
 import httpx
 
 from . import protocol
 from .config import Settings
+from .glossary import Term
 
 log = logging.getLogger("companion.llm")
 
@@ -177,7 +179,8 @@ class Ollama:
                     await task
             log.info("notes update paused for the interpreting voice; it will run again when you are quiet")
 
-    async def translate(self, text: str, source: str, target: str, names: list[str]) -> str:
+    async def translate(self, text: str, source: str, target: str, names: list[str],
+                        terms: Sequence[Term] = ()) -> str:
         system = (
             f"You are a professional simultaneous interpreter. Translate what the user says from {source} into {target}. "
             "Keep the meaning, the tone and who does what. Copy numbers, amounts, dates and names exactly. "
@@ -185,6 +188,13 @@ class Ollama:
         )
         if names:
             system += " Spell these names exactly: " + "; ".join(names[:20]) + "."
+        pairs = list(dict.fromkeys((t.source, t.target) for t in terms))
+        unique = {}
+        for src, tgt in pairs:
+            unique.setdefault(src, tgt)
+        if unique:
+            system += (" Translate these terms exactly as given: "
+                       + "; ".join(f"{s} → {t}" for s, t in list(unique.items())[:20]) + ".")
         reply = await self.chat(
             self.settings.translate_model,
             [{"role": "system", "content": system}, {"role": "user", "content": text}],
