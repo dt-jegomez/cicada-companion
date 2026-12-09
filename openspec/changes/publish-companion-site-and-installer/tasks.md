@@ -7,11 +7,11 @@
 
 ## 2. Public-repo readiness
 
-- [ ] 2.1 Audit `docs/` (`notes-device.md`, `guion-novela.md`, `guion-prueba-reunion.md`, `upstream-issues.md`) and README for personal details the owner does not want public; remove or generalize them, and verify `git grep -n -i` for the owner's personal email address and for `gmail` returns nothing
-- [ ] 2.2 Add `SECURITY.md`: how to report a vulnerability privately (GitHub private vulnerability reporting), and the warning that `COMPANION_HOST=0.0.0.0` exposes the companion to the local network; verify GitHub shows it under the repo's Security tab
-- [ ] 2.3 Add an "unofficial companion for Cicada" notice at the top of `README.md`, with a link to `wquguru/cicada` and no Cicada logo; verify the README renders it on GitHub
+- [x] 2.1 Audit `docs/` (`notes-device.md`, `guion-novela.md`, `guion-prueba-reunion.md`, `upstream-issues.md`) and README for personal details the owner does not want public; remove or generalize them, and verify `git grep -n -i` for the owner's personal email address and for `gmail` returns nothing
+- [x] 2.2 Add `SECURITY.md`: how to report a vulnerability privately (GitHub private vulnerability reporting), and the warning that `COMPANION_HOST=0.0.0.0` exposes the companion to the local network; verify GitHub shows it under the repo's Security tab
+- [x] 2.3 Add an "unofficial companion for Cicada" notice at the top of `README.md`, with a link to `wquguru/cicada` and no Cicada logo; verify the README renders it on GitHub
 - [ ] 2.4 Add a "Descargar" section near the top of `README.md` linking to the latest-download URL, `SHA256SUMS.txt` (releases page) and the project page; keep the manual `scripts\install.ps1` path for developers; verify the links resolve once the first release exists (task 3.4)
-- [ ] 2.5 Set the repository description and topics (`cicada`, `whisper`, `speech-translation`, `voice-cloning`, `windows`, `local-ai`) with `gh repo edit`; verify with `gh repo view --json description,repositoryTopics`
+- [x] 2.5 Set the repository description and topics (`cicada`, `whisper`, `speech-translation`, `voice-cloning`, `windows`, `local-ai`) with `gh repo edit`; verify with `gh repo view --json description,repositoryTopics`
 
 ## 3. Release workflow
 

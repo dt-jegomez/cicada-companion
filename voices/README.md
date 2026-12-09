@@ -2,7 +2,7 @@
 
 Put a recording of your voice here, named after the voice you will type in Cicada:
 
-    voices/juan.wav   ->  Cicada > Interpreting voice > Voice: juan
+    voices/mi-voz.wav ->  Cicada > Interpreting voice > Voice: mi-voz
 
 Tips for a good clone:
 

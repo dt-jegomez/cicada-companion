@@ -2,6 +2,14 @@
 
 Servidor local para [Cicada (知了)](https://github.com/wquguru/cicada) en Windows: **escucha, traduce y habla con tu propia voz sin servicios en la nube**. Se conecta a Cicada por la opción **Other (OpenAI-compatible)**, así que no hace falta modificar Cicada.
 
+> **Proyecto independiente y no oficial.** No lo hacen ni lo respaldan los autores de [Cicada](https://github.com/wquguru/cicada); solo usa la configuración *Other (OpenAI-compatible)* que Cicada ya ofrece. / *Independent, unofficial companion; not made or endorsed by Cicada's authors.*
+
+## Descargar
+
+**[Descargar `Cicada-Companion-Setup.exe`](https://github.com/dt-jegomez/cicada-companion/releases/latest/download/Cicada-Companion-Setup.exe)** (Windows 10/11 con GPU NVIDIA) · [todas las versiones y `SHA256SUMS.txt`](https://github.com/dt-jegomez/cicada-companion/releases) · [página del proyecto](https://dt-jegomez.github.io/cicada-companion/)
+
+El instalador todavía no está firmado: Windows puede mostrar *"Windows protegió tu PC"*. Comprueba antes que su SHA-256 coincide con el de `SHA256SUMS.txt` (`Get-FileHash .\Cicada-Companion-Setup.exe`) y luego elige **Más información › Ejecutar de todas formas**. Qué instala y qué descarga: *[Con el instalador](#con-el-instalador-sin-python-ni-ollama)*. Si prefieres instalarlo a mano desde el código (para desarrollar), sigue *[Instalación](#instalación)*.
+
 ```
                  Cicada (Windows)
                         │  http://127.0.0.1:8765/v1
@@ -55,7 +63,7 @@ La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz
 
 ### Con el instalador (sin Python ni Ollama)
 
-`Cicada-Companion-Setup.exe` (2 MB) instala el companion para tu usuario, sin permisos de administrador, en `%LOCALAPPDATA%\Programs\CicadaCompanion`. Después descarga lo que no cabe en él, cada archivo verificado contra un SHA-256 fijo: Python 3.11 (con uv), PyTorch, Whisper, tu voz (Chatterbox Turbo), OPUS-MT, llama.cpp con CUDA y el modelo de actas Qwen3.5 4B (2,7 GB). En total son unos 10 GB y de 15 a 40 minutos según tu conexión. Al final carga cada modelo una vez, así que un driver o una GPU que no sirven aparecen al instalar y no en tu primera reunión. Escribe un `.env` con `llama-server`, OPUS-MT, voz Turbo y actas al terminar la reunión.
+`Cicada-Companion-Setup.exe` (2 MB) instala el companion para tu usuario, sin permisos de administrador, en `%LOCALAPPDATA%\Programs\CicadaCompanion`. Después descarga lo que no cabe en él: Python 3.11 (con uv), PyTorch, Whisper, tu voz (Chatterbox Turbo), OPUS-MT, llama.cpp con CUDA y el modelo de actas Qwen3.5 4B (2,7 GB). uv, llama.cpp, el modelo de actas y VB-Cable se verifican contra un SHA-256 fijo; los paquetes de Python (pip) y los modelos de Hugging Face llegan por HTTPS desde sus servicios. En total son unos 10 GB y de 15 a 40 minutos según tu conexión. Al final carga cada modelo una vez, así que un driver o una GPU que no sirven aparecen al instalar y no en tu primera reunión. Escribe un `.env` con `llama-server`, OPUS-MT, voz Turbo y actas al terminar la reunión.
 
 Requisitos: Windows 10/11 y una GPU NVIDIA con un driver que soporte CUDA 12.4 o más. Opciones del asistente: tu voz clonada, VB-Cable (si falta; es un driver, pide administrador y reiniciar), icono en el escritorio y arrancar con Windows. Si una descarga falla, el detalle queda en `install.log` y **Reparar o reinstalar componentes** (menú Inicio) retoma donde se quedó. Al desinstalar se borran los componentes descargados, pero se conservan tu `.env`, `glossary.txt` y tus voces.
 
@@ -82,7 +90,7 @@ El asistente de primer inicio de Cicada solo ofrece Ling, OpenRouter o ZenMux (v
 | Listening | Model | `local-hearing` |
 | | URL | *(vacío = same as above)* |
 | Interpreting voice | Model | `chatterbox` |
-| | Voice | `juan` (el nombre de tu archivo en `voices/`) |
+| | Voice | `mi-voz` (el nombre de tu archivo en `voices/`) |
 | | URL | *(vacío = same as above)* |
 
 Si no instalaste la voz, deja vacío **Interpreting voice › Model**: Cicada usa la voz de Windows. Presiona **Save and check** en cada sección. Si algo falla, el detalle está en `%TEMP%\cicada-debug.log`: busca la línea `ai custom: check -> …`. Con el companion debería decir `hear=ok` y la traducción no debería decir `thinks`. Luego en **Settings › Interpreting** elige **English** como idioma de destino, y en tu app de reuniones usa **CABLE Output** como micrófono.
@@ -92,8 +100,8 @@ Si no instalaste la voz, deja vacío **Interpreting voice › Model**: Cicada us
 ## Tu voz
 
 1. Graba 10–20 segundos hablando con naturalidad, sin ruido ni música. Puede ser en español: el modelo habla inglés con tu voz.
-2. Guárdalo como `voices\juan.wav` (también sirve `.flac` o `.mp3`).
-3. En Cicada, **Interpreting voice › Voice**: `juan`.
+2. Guárdalo como `voices\mi-voz.wav` (también sirve `.flac` o `.mp3`).
+3. En Cicada, **Interpreting voice › Voice**: `mi-voz`.
 
 La carpeta `voices/` está en `.gitignore`: tu voz nunca se sube al repositorio.
 
