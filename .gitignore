@@ -16,3 +16,10 @@ voices/*
 # voice A/B listening test output
 voice-ab/
 debug-clips/
+
+# installer output and what install-deps.ps1 downloads next to the code
+dist/
+install.log
+tools/
+llama/
+models-llm/

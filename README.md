@@ -53,6 +53,20 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 
 La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz, Chatterbox (≈ 3 GB). Al cargar, Whisper hace una transcripción de prueba para confirmar que la GPU funciona; debes ver `Whisper large-v3-turbo ready on cuda (float16)`. Si dice `on cpu`, mira *Solución de problemas*. `http://127.0.0.1:8765/health` también muestra `hear_device`. Cuando veas `ready`, está listo. Para comprobarlo desde otra ventana, `scripts\smoke-test.ps1` repite los mismos pasos que **Save and check** de Cicada (modelos, traducción, JSON y escucha) y muestra `ok`/`FAIL` en cada uno.
 
+### Con el instalador (sin Python ni Ollama)
+
+`Cicada-Companion-Setup.exe` (2 MB) instala el companion para tu usuario, sin permisos de administrador, en `%LOCALAPPDATA%\Programs\CicadaCompanion`. Después descarga lo que no cabe en él, cada archivo verificado contra un SHA-256 fijo: Python 3.11 (con uv), PyTorch, Whisper, tu voz (Chatterbox Turbo), OPUS-MT, llama.cpp con CUDA y el modelo de actas Qwen3.5 4B (2,7 GB). En total son unos 10 GB y de 15 a 40 minutos según tu conexión. Al final carga cada modelo una vez, así que un driver o una GPU que no sirven aparecen al instalar y no en tu primera reunión. Escribe un `.env` con `llama-server`, OPUS-MT, voz Turbo y actas al terminar la reunión.
+
+Requisitos: Windows 10/11 y una GPU NVIDIA con un driver que soporte CUDA 12.4 o más. Opciones del asistente: tu voz clonada, VB-Cable (si falta; es un driver, pide administrador y reiniciar), icono en el escritorio y arrancar con Windows. Si una descarga falla, el detalle queda en `install.log` y **Reparar o reinstalar componentes** (menú Inicio) retoma donde se quedó. Al desinstalar se borran los componentes descargados, pero se conservan tu `.env`, `glossary.txt` y tus voces.
+
+Para generar el instalador hace falta [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\build.ps1
+```
+
+El resultado queda en `dist\Cicada-Companion-Setup.exe`. Las versiones y checksums de lo que descarga están en la parte alta de `installer\install-deps.ps1`. Los modelos de Hugging Face (Whisper, voz) se guardan en la caché de tu usuario (`%USERPROFILE%\.cache\huggingface`), que el desinstalador no toca.
+
 ## Configurar Cicada
 
 El asistente de primer inicio de Cicada solo ofrece Ling, OpenRouter o ZenMux (ver [docs/upstream-issues.md](docs/upstream-issues.md)). Ciérralo o termínalo y configura el companion desde **Settings**.
@@ -147,6 +161,29 @@ Cicada escribe actas (notas de la reunión: temas, decisiones, tareas) cada 45 s
 | `live` | el modelo escribe cada acta que Cicada pide | igual |
 
 Con acta vacía (un "—") Cicada no muestra error; la ventana de notas solo dice "—". El companion distingue las actas en vivo de las finales por el texto del prompt de Cicada; si Cicada cambia ese texto, las trata como en vivo (nunca carga el modelo a mitad de reunión) y lo avisa una vez en el log. En `final`, las actas vacías llevan hasta 20 frases de tu glosario como nombres, para que Cicada las siga pasando a Whisper. En `final` con `TRANSLATE_ENGINE=opus-mt`, Ollama no se carga al arrancar: se carga cuando termina la reunión.
+
+### Sin Ollama: `LLM_ENGINE=llama-server`
+
+Con `LLM_ENGINE=llama-server` el companion no usa Ollama: arranca por su cuenta [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) con un archivo GGUF y lo detiene tras `LLAMA_IDLE_SECONDS` (120 s) sin pedidos, así que la GPU queda libre para la voz. Solo hacen falta `llama-server.exe` (la versión CUDA, junto con sus DLL de CUDA en la misma carpeta) y el modelo. En `.env`:
+
+```
+LLM_ENGINE=llama-server
+LLAMA_SERVER_PATH=C:\cicada\llama\llama-server.exe
+LLAMA_MODEL_PATH=C:\cicada\models\Qwen3.5-4B-Q4_K_M.gguf
+NOTES_MODE=final
+TRANSLATE_ENGINE=opus-mt
+```
+
+Las actas se escriben limitadas por un esquema JSON (`companion/notes_schema.py`): como máximo 4 ids de evidencia por elemento, 8 temas, 4 puntos por tema, etc. Sin ese límite un modelo de 4B llena los 6000 tokens que Cicada permite con ids de evidencia y el JSON queda cortado. Si Cicada cambia el formato de sus actas, el companion deja de reconocerlo y pide JSON simple en vez de forzar uno obsoleto.
+
+Medido con Qwen3.5 4B Q4_K_M (2,7 GB) en una RTX 4060 Laptop de 8 GB, con `scripts/notes-models-bench.py`:
+
+| Acta final | CPU, sin esquema | GPU, sin esquema | **GPU, con esquema** |
+|---|---|---|---|
+| Reunión de 4,5 min | 70 s | 18 s | **22 s** |
+| Reunión sintética de 30 min | 640 s, JSON cortado | 98 s, JSON cortado | **44 s, JSON válido** |
+
+Cicada espera 90 s por las actas, así que en CPU solo cabe la reunión corta (`LLAMA_GPU_LAYERS=0`). Con la voz activa las actas esperan su turno en la GPU, igual que con Ollama.
 
 `NOTES_ENABLED` está **obsoleto**: se sigue leyendo si no hay `NOTES_MODE` (`false` = `off`, `true` = `live`), y `NOTES_MODE` gana si están los dos.
 
