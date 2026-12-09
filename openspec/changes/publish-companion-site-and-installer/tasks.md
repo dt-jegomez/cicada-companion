@@ -15,11 +15,11 @@
 
 ## 3. Release workflow
 
-- [ ] 3.1 Create `.github/workflows/release.yml` (tags `v*`, `windows-latest`, `contents: write`) with the tag/version check that fails naming both values; verify by pushing a throwaway tag whose version differs from `pyproject.toml` and seeing the job fail with no release created
-- [ ] 3.2 Add the test step (Python 3.11 with pip cache, `requirements-dev.txt`, `pytest`) before the build; verify a run where a deliberately failing test on a scratch branch tag publishes nothing
-- [ ] 3.3 Add the build (`choco install innosetup -y`, `installer\build.ps1`), the `SHA256SUMS.txt` step (lowercase `sha256sum` format) and `gh release create … --generate-notes`, with `--prerelease` for suffixed tags; verify with tag `v<version>-rc1`: a prerelease appears with both assets, and `sha256sum -c SHA256SUMS.txt` passes on the downloaded files
+- [x] 3.1 Create `.github/workflows/release.yml` (tags `v*`, `windows-latest`, `contents: write`) with the tag/version check that fails naming both values; verify by pushing a throwaway tag whose version differs from `pyproject.toml` and seeing the job fail with no release created
+- [x] 3.2 Add the test step (Python 3.11 with pip cache, `requirements-dev.txt`, `pytest`) before the build; verify a run where a deliberately failing test on a scratch branch tag publishes nothing
+- [x] 3.3 Add the build (`choco install innosetup -y`, `installer\build.ps1`), the `SHA256SUMS.txt` step (lowercase `sha256sum` format) and `gh release create … --generate-notes`, with `--prerelease` for suffixed tags; verify with tag `v<version>-rc1`: a prerelease appears with both assets, and `sha256sum -c SHA256SUMS.txt` passes on the downloaded files
 - [ ] 3.4 Install the `-rc1` installer on a Windows PC with an NVIDIA GPU; verify Windows' installed apps list shows the project version, the companion starts and `scripts\smoke-test.ps1` reports `ok`
-- [ ] 3.5 Document the release procedure (bump `pyproject.toml`, tag, push, check the release, how to roll back) in a "Publicar una versión" section of `README.md`; verify it matches what tasks 3.1–3.3 do
+- [x] 3.5 Document the release procedure (bump `pyproject.toml`, tag, push, check the release, how to roll back) in a "Publicar una versión" section of `README.md`; verify it matches what tasks 3.1–3.3 do
 
 ## 4. Project page
 

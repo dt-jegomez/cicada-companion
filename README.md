@@ -337,6 +337,23 @@ powershell -ExecutionPolicy Bypass -File scripts\e2e-hear.ps1 -Wav mi-frase.wav 
 
 Genera una frase con una voz de Windows, la convierte a WAV de 16 kHz mono, la envía igual que Cicada y muestra las tres líneas y el tiempo de Whisper, de la traducción y el total. Los tiempos de cada etapa vienen en el header `Server-Timing` de la respuesta. La primera vuelta incluye la carga del modelo en Ollama. Si Windows no tiene voz en español (*Configuración › Hora e idioma › Voz › Agregar voces*), prueba inglés → español, que pasa por las mismas etapas.
 
+### Publicar una versión
+
+El workflow `.github/workflows/release.yml` arma el instalador y publica la release cuando subes un tag `v…`; no hace falta compilar nada en tu PC.
+
+1. Sube `version` en `pyproject.toml` (por ejemplo a `0.2.0`), haz commit y súbelo a `main`.
+2. Prueba primero con una prerelease, que no cambia el enlace de descarga:
+   ```powershell
+   git tag v0.2.0-rc1
+   git push origin v0.2.0-rc1
+   ```
+   En **Actions › release** verás el paso a paso. La release aparece en **Releases** marcada como *Pre-release*, con `Cicada-Companion-Setup.exe` y `SHA256SUMS.txt`. Instálala y comprueba que arranca.
+3. Publica la versión final con `git tag v0.2.0` y `git push origin v0.2.0`. Pasa a ser *Latest* y el enlace `releases/latest/download/Cicada-Companion-Setup.exe` (el del README y de la página) ya baja esta versión.
+
+Si el número del tag no coincide con `pyproject.toml` o falla un test, el workflow se detiene y no publica nada; el registro dice el motivo. Para corregir un tag mal puesto: `git push origin :refs/tags/v0.2.0` y `git tag -d v0.2.0`.
+
+**Retirar una versión mala:** en **Releases**, edítala y márcala como *Pre-release* (o bórrala). El enlace de descarga vuelve a la versión anterior. Después publica el arreglo con un número nuevo; no reutilices un tag ya publicado.
+
 ## Licencias
 
 Este proyecto: MIT. Componentes: faster-whisper (MIT), modelos Whisper de OpenAI (MIT), Chatterbox (MIT), Ollama (MIT). El modelo de Ollama que elijas tiene su propia licencia; revísala si lo usas con clientes.
