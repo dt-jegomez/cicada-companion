@@ -2,8 +2,8 @@
 
 ## 1. Bring the installer into main
 
-- [ ] 1.1 Review branch `claude/tareas-pendientes-1c9698` (installer + `LLM_ENGINE=llama-server`) and merge it into `main`; verify `pytest` passes on `main` and `installer\build.ps1` produces `dist\Cicada-Companion-Setup.exe` locally
-- [ ] 1.2 Pin VB-Cable's SHA-256 in `installer/install-deps.ps1` (download the pinned driver pack once, record `Get-FileHash`); verify that changing one character of the pin makes the VB-Cable step delete the file and log a checksum error in `install.log`
+- [x] 1.1 Review branch `claude/tareas-pendientes-1c9698` (installer + `LLM_ENGINE=llama-server`) and merge it into `main`; verify `pytest` passes on `main` and `installer\build.ps1` produces `dist\Cicada-Companion-Setup.exe` locally
+- [x] 1.2 Pin VB-Cable's SHA-256 in `installer/install-deps.ps1` (download the pinned driver pack once, record `Get-FileHash`); verify that changing one character of the pin makes the VB-Cable step delete the file and log a checksum error in `install.log`
 
 ## 2. Public-repo readiness
 

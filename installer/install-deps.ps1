@@ -23,7 +23,8 @@ $Pins = @{
                    Sha256 = "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6" }
     Model     = @{ Url = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf"
                    Sha256 = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4" }
-    VBCable   = @{ Url = "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip"; Sha256 = "" }
+    VBCable   = @{ Url = "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip"
+                   Sha256 = "66fd0a4d9f4896ff41632b7e3d53892c085c4561f53e8ae8d0f0bc10eedd1cdd" }
 }
 $MinCudaDriver = [version]"12.4"   # the CUDA 12.4 builds of PyTorch and llama.cpp need a driver this new
 
