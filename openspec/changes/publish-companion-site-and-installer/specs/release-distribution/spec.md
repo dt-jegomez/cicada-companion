@@ -59,9 +59,19 @@ always download the installer of the newest published, non-prerelease release.
 - **THEN** the latest-download URL still serves `v0.2.0`
 
 ### Requirement: Installer downloads are verified
-Every file the installer downloads at install time SHALL be checked against a SHA-256 pinned in the repository, and a
-mismatch SHALL stop that step, delete the file and tell the user to run the installer again.
+Every file the installer fetches by URL itself (uv, llama.cpp and its CUDA runtime, the notes model, VB-Cable) SHALL be
+checked against a SHA-256 pinned in the repository; a mismatch SHALL stop that step, delete the file and tell the user
+to run the installer again. Python packages (pip) and Hugging Face models are out of this rule and rely on HTTPS.
 
 #### Scenario: VB-Cable is verified too
 - **WHEN** the user picks the VB-Cable option and the downloaded driver pack's SHA-256 differs from the pinned one
 - **THEN** the installer deletes the file, does not run it, and reports the checksum error in `install.log`
+
+### Requirement: Verification coverage is stated honestly
+The README and `SECURITY.md` SHALL say which downloads are checked against a pinned SHA-256 and which rely only on
+HTTPS, and SHALL NOT claim that every download is pinned.
+
+#### Scenario: Reader checks what is verified
+- **WHEN** someone reads the installer section of the README or `SECURITY.md`
+- **THEN** they learn that uv, llama.cpp, the notes model and VB-Cable are pinned, and that pip packages and Hugging
+  Face models are not

@@ -8,8 +8,9 @@
 - The installer exists on the unmerged branch `claude/tareas-pendientes-1c9698`: `installer/cicada-companion.iss`
   (Inno Setup 6, per-user, no admin), `installer/build.ps1` (finds `ISCC.exe`, reads `version` from `pyproject.toml`,
   writes `dist\Cicada-Companion-Setup.exe`, about 2 MB) and `installer/install-deps.ps1` (downloads uv/Python 3.11,
-  PyTorch, llama.cpp CUDA, Qwen3.5-4B GGUF and the models, each against a pinned SHA-256, except VB-Cable whose pin is
-  empty). The same commit adds `LLM_ENGINE=llama-server`, which the installer configures by default.
+  PyTorch, llama.cpp CUDA, Qwen3.5-4B GGUF and the models). Files it fetches by URL itself (uv, llama.cpp, the GGUF,
+  VB-Cable) are checked against a pinned SHA-256 (VB-Cable's pin was empty and is added by this change); pip packages
+  and Hugging Face models (Whisper, voice, OPUS-MT) are not pinned and rely on HTTPS. The same commit adds `LLM_ENGINE=llama-server`, which the installer configures by default.
 - There is no `.github/` folder yet: no CI of any kind.
 - Tests run on CPU and fake `torch` and `chatterbox`; they need `requirements-dev.txt` (which pulls `faster-whisper` and
   the `nvidia-*` wheels, about 1 GB, though no GPU is used).
@@ -88,6 +89,9 @@ the switch. Turning the repository public and enabling Pages are done by the own
   failure loud rather than silent; `install.log` + "Reparar" let users retry after a fix ships as a new release.
 - [VB-Cable is fetched from the vendor at install time with no pin] → Pin its SHA-256 before the first public release. The
   driver is downloaded from VB-Audio, never redistributed in the release.
+- [pip packages and Hugging Face models are not pinned: a compromised or changed upstream file would be installed] →
+  Accepted for now and stated in the README and `SECURITY.md`. A later change can add `pip --require-hashes` with a
+  lock file and pin Hugging Face models to a commit `revision`.
 - [`requirements-dev.txt` pulls ~1 GB of `nvidia-*` wheels on CI] → pip cache keyed on the requirements files; acceptable
   for a tag-only workflow.
 - [Rewritten history: old clones no longer match] → Already done; noted for anyone who had a clone.
