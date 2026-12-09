@@ -43,6 +43,7 @@ def _bool(name: str, default: bool) -> bool:
 
 
 NOTES_MODES = ("off", "final", "live")
+LLM_ENGINES = ("ollama", "llama-server")
 
 
 def _choice(name: str, default: str, valid: tuple[str, ...]) -> str:
@@ -70,6 +71,16 @@ class Settings:
     translate_model: str = "qwen3.5:4b"
     ollama_keep_alive: str = "30m"
     ollama_num_ctx: int = 0  # 0 = Ollama's own setting
+    # Which program runs the language model: "ollama" (above), or "llama-server" (llama.cpp: the companion starts it
+    # with one GGUF file and stops it when idle; no Ollama needed). See companion/llama_server.py.
+    llm_engine: str = "ollama"
+    llama_server_path: str = "llama-server.exe"
+    llama_model_path: str = ""
+    llama_ctx: int = 16384  # tokens; a 30-minute meeting needs about 15000
+    llama_gpu_layers: int = 99  # 0 = CPU only (about 4x slower)
+    llama_threads: int = 0  # 0 = llama.cpp's choice
+    llama_idle_seconds: float = 120.0  # stop the server after this long without requests; 0 = keep it running
+    llama_startup_timeout: float = 180.0
     # Who translates: "ollama" (the LLM above) or "opus-mt" (a small dedicated model per language pair, on the CPU
     # by default, so it takes no GPU memory). Pairs it does not have still go to Ollama.
     translate_engine: str = "ollama"
@@ -135,6 +146,14 @@ class Settings:
             ollama_num_ctx=_int("OLLAMA_NUM_CTX", d.ollama_num_ctx),
             notes_mode=_notes_mode(d.notes_mode),
             notes_max_ctx=_int("NOTES_MAX_CTX", d.notes_max_ctx),
+            llm_engine=_choice("LLM_ENGINE", d.llm_engine, LLM_ENGINES),
+            llama_server_path=_str("LLAMA_SERVER_PATH", d.llama_server_path),
+            llama_model_path=_str("LLAMA_MODEL_PATH", d.llama_model_path),
+            llama_ctx=_int("LLAMA_CTX", d.llama_ctx),
+            llama_gpu_layers=_int("LLAMA_GPU_LAYERS", d.llama_gpu_layers),
+            llama_threads=_int("LLAMA_THREADS", d.llama_threads),
+            llama_idle_seconds=_float("LLAMA_IDLE_SECONDS", d.llama_idle_seconds),
+            llama_startup_timeout=_float("LLAMA_STARTUP_TIMEOUT", d.llama_startup_timeout),
             translate_engine=_str("TRANSLATE_ENGINE", d.translate_engine),
             opus_mt_pairs=_str("OPUS_MT_PAIRS", d.opus_mt_pairs),
             opus_mt_device=_str("OPUS_MT_DEVICE", d.opus_mt_device),

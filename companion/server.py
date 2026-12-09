@@ -112,7 +112,7 @@ def create_app(settings: Settings, hearer: Hearer, llm: Ollama, voice: Voice | N
                     return JSONResponse(protocol.chat_completion(str(body.get("model", "")), answer))
             return JSONResponse(await llm.complete(body))
         except LLMError as e:
-            log.warning("Ollama: HTTP %s %s", e.status, e.message)
+            log.warning("LLM: HTTP %s %s", e.status, e.message)
             return JSONResponse(protocol.error(e.message), status_code=e.status)
 
     def _report_empty(req: protocol.HearRequest, heard) -> None:
