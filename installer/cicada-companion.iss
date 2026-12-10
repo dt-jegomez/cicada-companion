@@ -27,6 +27,14 @@ UninstallDisplayName={#AppName}
 LicenseFile=..\LICENSE
 ; A reinstall over a running companion would fail to replace files in .venv.
 CloseApplications=no
+; Inno Setup 6.5+ turns on Windows' RedirectionGuard by default, and the processes Setup starts inherit it: they can
+; no longer follow junctions made by a normal user. uv keeps each Python as a junction
+; (%APPDATA%\uv\python\cpython-3.11-windows-x86_64-none), so install-deps.ps1 failed with "untrusted mount point
+; (os error 448)". The guard protects elevated installers from path-redirection attacks; Setup and install-deps.ps1
+; run as the user (PrivilegesRequired=lowest), so there is no elevated process of ours to redirect. The only elevated
+; step, the optional VB-Cable driver, is a separate process Windows starts after a UAC prompt, from a download
+; checked against a pinned SHA-256.
+RedirectionGuard=no
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
