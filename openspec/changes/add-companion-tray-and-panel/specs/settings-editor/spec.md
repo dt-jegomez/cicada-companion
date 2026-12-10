@@ -74,13 +74,17 @@ keep the stored value.
 - **WHEN** the user saves a change to `WHISPER_MODEL` without touching `HF_TOKEN`
 - **THEN** `HF_TOKEN=hf_abc` is still in `.env`
 
-### Requirement: Network exposure needs confirmation
-`COMPANION_HOST` SHALL be offered only as "this PC only" (`127.0.0.1`) or "local network" (`0.0.0.0`), and choosing the
-network SHALL require the user to confirm a warning that anyone on the network can use Cicada's endpoints.
+### Requirement: Network exposure stays a manual decision
+The panel SHALL show `COMPANION_HOST` read-only, with a line saying it is changed by hand in `.env`. A settings save
+that includes `COMPANION_HOST` SHALL be refused and leave `.env` unchanged.
 
-#### Scenario: Open to the network
-- **WHEN** the user picks "local network"
-- **THEN** the panel shows the warning, and saves only after the user confirms it
+#### Scenario: Host shown read-only
+- **WHEN** the user opens the connection group
+- **THEN** `COMPANION_HOST` shows its current value with no input, and explains how to change it in `.env`
+
+#### Scenario: A request tries to change the host
+- **WHEN** a settings save sends `COMPANION_HOST=0.0.0.0`
+- **THEN** it is refused with 400 naming the setting, and `.env` is unchanged
 
 ### Requirement: Restart to apply
 After settings are saved the panel SHALL say that they apply after a restart and offer *Reiniciar*. While restarting

@@ -41,8 +41,8 @@
 
 - [ ] 7.1 Glossary routes: read, save atomically (created from `glossary.example.txt` if missing), answer entries per direction and skipped line numbers, read-only when `GLOSSARY_PATH` is empty; verify tests, including that a translation after the save uses the new term with no restart
 - [ ] 7.2 `dotenv_edit.py`: parse, merge (existing line / after commented example / append), quote when needed, `.env.bak`, atomic write, mtime conflict → 409; verify tests in `tests/test_panel_settings.py` with a `.env` holding comments, an unknown line, a commented example and a BOM: only the changed lines differ
-- [ ] 7.3 `settings_schema.py` (the form's settings, groups, kinds, choices) and the settings routes: masked secrets, validation through `Settings.from_env` + `Settings.validate()`, nothing saved on any error; verify tests: `HF_TOKEN=hf_abc` never appears in any response and survives a save, `WHISPER_BEAM_SIZE=cinco` → field error and file unchanged, missing GGUF → error
-- [ ] 7.4 *Glosario y ajustes* tab: glossary editor with results, grouped form, network-exposure confirmation for `COMPANION_HOST`, *Reiniciar* with progress and auto-reconnect; verify by hand: change `WHISPER_MODEL` to `medium`, restart, the status shows `medium`; restore `large-v3-turbo`
+- [ ] 7.3 `settings_schema.py` (the form's settings, groups, kinds, choices) and the settings routes: masked secrets, validation through `Settings.from_env` + `Settings.validate()`, nothing saved on any error; verify tests: `HF_TOKEN=hf_abc` never appears in any response and survives a save, `WHISPER_BEAM_SIZE=cinco` → field error and file unchanged, missing GGUF → error, a save with `COMPANION_HOST` → 400 and file unchanged
+- [ ] 7.4 *Glosario y ajustes* tab: glossary editor with results, grouped form, `COMPANION_HOST` read-only with the `.env` hint, *Reiniciar* with progress and auto-reconnect; verify by hand: change `WHISPER_MODEL` to `medium`, restart, the status shows `medium`; restore `large-v3-turbo`
 
 ## 8. Log and diagnostics
 
@@ -53,7 +53,7 @@
 
 ## 9. Installer, start script and docs
 
-- [ ] 9.1 `installer/cicada-companion.iss`: shortcuts to `pythonw.exe -m companion.tray` with the icon, new *Cicada Companion (consola)* shortcut, `AppMutex=CicadaCompanionTray`, `{app}\logs` in `[UninstallDelete]`, optional start at the end of Setup; verify `installer\build.ps1` compiles
+- [ ] 9.1 `installer/cicada-companion.iss`: shortcuts to `pythonw.exe -m companion.tray` with the icon, new *Cicada Companion (consola)* shortcut, `AppMutex=CicadaCompanionTray`, `{app}\logs` in `[UninstallDelete]`, a start checkbox at the end of Setup checked by default; verify `installer\build.ps1` compiles
 - [ ] 9.2 `scripts/start.ps1`: tray by default, `-Console` for the old behavior, `-Debug` in both; verify both modes by hand
 - [ ] 9.3 Update `README.md` (panel, tray, console mode, where the log is) and `SECURITY.md` (the panel is local-only; `/v1/*` still is not); verify the README's steps match the installed shortcuts
 

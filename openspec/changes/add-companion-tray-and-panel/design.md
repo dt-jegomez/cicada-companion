@@ -162,7 +162,7 @@ Values are quoted only if they contain `#` or leading/trailing spaces (the reade
 (regex `KEY|TOKEN|SECRET|PASSWORD`, case-insensitive) are returned as `{"set": true}` and are written only when a
 non-empty new value arrives.
 
-Form (first version): `COMPANION_HOST` (two choices), `COMPANION_PORT`, `TRANSLATE_ENGINE`, `OPUS_MT_PAIRS`,
+Form (first version): `COMPANION_HOST` (read-only: shown, never written by the panel), `COMPANION_PORT`, `TRANSLATE_ENGINE`, `OPUS_MT_PAIRS`,
 `TRANSLATE_MODEL`, `LLM_ENGINE`, `LLAMA_MODEL_PATH`, `LLAMA_SERVER_PATH`, `NOTES_MODE`, `WHISPER_MODEL`,
 `WHISPER_DEVICE`, `WHISPER_COMPUTE_TYPE`, `WHISPER_LANGUAGES`, `VOICE_ENABLED`, `VOICE_ENGINE`, `VOICE_DTYPE`,
 `VOICE_LANGUAGE`, `VOICE_CFG_WEIGHT`, `VOICE_EXAGGERATION`, `GLOSSARY_PATH`. The rest stay in `.env` by hand.
@@ -197,7 +197,8 @@ than the page and changes often while it is new; every string change would need 
   *Desinstalar* stay.
 - `[Setup]`: `AppMutex=CicadaCompanionTray` so Setup and the uninstaller ask the user to quit the companion first.
 - `[UninstallDelete]`: add `{app}\logs`. `.env.bak` stays with `.env` (the user's).
-- `[Run]`: optional "Iniciar Cicada Companion" checkbox at the end of Setup (`postinstall nowait skipifsilent`).
+- `[Run]`: "Iniciar Cicada Companion" checkbox at the end of Setup, checked by default (`postinstall nowait
+  skipifsilent`, without `unchecked`).
 - `scripts\start.ps1`: default → `Start-Process .venv\Scripts\pythonw.exe -ArgumentList "-m","companion.tray"` and return;
   `-Console` → the current behavior (`python.exe -m companion`); `-Debug` passes `--debug` in both.
 - `.gitignore`: `logs/`, `.env.bak`.
@@ -233,10 +234,11 @@ than the page and changes often while it is new; every string change would need 
 - Panel and tray languages: English and Spanish (decision 9).
 - Icon colours: green, yellow or red depending on how usable the companion is — yellow also covers a failed model
   that has a fallback; red only when Cicada cannot use the companion (decision 1, spec *Tray icon shows the state*).
-- The owner left the rest to the plan, which keeps what it proposed: 503 while loading (decision 3); the settings
-  form of decision 7; `COMPANION_HOST` in the form as two choices with a confirmed warning; deleting a voice
-  with confirmation; `scripts\start.ps1` starting the tray by default with `-Console` for the old behavior; and an
-  optional "start the companion" checkbox at the end of Setup (decision 10).
+- Approved: 503 while loading (decision 3); the settings form of decision 7; deleting a voice with confirmation;
+  `scripts\start.ps1` starting the tray by default with `-Console` for the old behavior.
+- `COMPANION_HOST` is not editable from the panel: shown read-only with how to change it in `.env`; opening the
+  companion to the network stays a manual decision (spec *Network exposure stays a manual decision*).
+- The "start the companion" checkbox at the end of Setup is checked by default (decision 10).
 
 ## Open Questions
 
