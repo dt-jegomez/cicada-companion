@@ -53,17 +53,30 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Voice
 ```
 
-Arranca el servidor y deja la ventana abierta:
+Arranca el companion:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
 
-La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz, Chatterbox (≈ 3 GB). Al cargar, Whisper hace una transcripción de prueba para confirmar que la GPU funciona; debes ver `Whisper large-v3-turbo ready on cuda (float16)`. Si dice `on cpu`, mira *Solución de problemas*. `http://127.0.0.1:8765/health` también muestra `hear_device`. Cuando veas `ready`, está listo. Para comprobarlo desde otra ventana, `scripts\smoke-test.ps1` repite los mismos pasos que **Save and check** de Cicada (modelos, traducción, JSON y escucha) y muestra `ok`/`FAIL` en cada uno.
+No abre ninguna consola: aparece un icono junto al reloj. **Amarillo** mientras carga los modelos (o si falló uno que tiene sustituto, como la voz: Cicada usa entonces la de Windows), **verde** cuando está listo y **rojo** si Cicada no puede usarlo (se detuvo, el puerto está ocupado, un ajuste de `.env` no vale o Whisper no cargó). Pasa el ratón por encima para ver el motivo. Su menú: **Abrir panel**, **Carpeta de voces**, **Ver registro** y **Salir**. El registro queda en `logs\companion.log`.
+
+El **panel** está en `http://127.0.0.1:8765/` (doble clic en el icono). Solo responde en tu PC, aunque `COMPANION_HOST` abra el companion a la red, y funciona sin internet. Tiene cuatro pestañas:
+
+- **Estado**: cada modelo (Whisper, voz, OPUS-MT, LLM de actas) con su estado y dispositivo, la VRAM en uso y los valores para Cicada, cada uno con un botón para copiarlo.
+- **Voces**: tus muestras de `voices\`; grabar una de 10 a 20 s en el navegador o subir un WAV, FLAC o MP3; escucharla, borrarla y probar cómo suena en inglés.
+- **Glosario y ajustes**: editar `glossary.txt` (se aplica al guardar) y los ajustes principales de `.env` (la copia anterior queda en `.env.bak`), con **Reiniciar** para aplicarlos. Los valores secretos (`*KEY*`, `*TOKEN*`…) nunca se muestran. `COMPANION_HOST` solo se cambia a mano en `.env`.
+- **Registro**: el log, **Comprobar** (los mismos pasos que **Save and check** de Cicada: modelos, traducción, JSON y escucha) y **Copiar informe** para pedir ayuda (sin secretos, sin tu carpeta de usuario y sin lo que se dijo en reuniones).
+
+Para verlo todo en una ventana, como antes, usa `scripts\start.ps1 -Console` (o **Cicada Companion (consola)** en el menú Inicio); se detiene con Ctrl+C.
+
+La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz, Chatterbox (≈ 3 GB). Al cargar, Whisper hace una transcripción de prueba para confirmar que la GPU funciona; el panel muestra Whisper `cuda` (en la consola: `Whisper large-v3-turbo ready on cuda (float16)`). Si dice `cpu`, mira *Solución de problemas*. Mientras carga, Cicada recibe `503 the companion is loading`. `scripts\smoke-test.ps1` hace la misma comprobación que el panel desde PowerShell.
 
 ### Con el instalador (sin Python ni Ollama)
 
 `Cicada-Companion-Setup.exe` (2 MB) instala el companion para tu usuario, sin permisos de administrador, en `%LOCALAPPDATA%\Programs\CicadaCompanion`. Después descarga lo que no cabe en él: Python 3.11 (con uv), PyTorch, Whisper, tu voz (Chatterbox Turbo), OPUS-MT, llama.cpp con CUDA y el modelo de actas Qwen3.5 4B (2,7 GB). uv, llama.cpp, el modelo de actas y VB-Cable se verifican contra un SHA-256 fijo; los paquetes de Python (pip) y los modelos de Hugging Face llegan por HTTPS desde sus servicios. En total son unos 10 GB y de 15 a 40 minutos según tu conexión. Al final carga cada modelo una vez, así que un driver o una GPU que no sirven aparecen al instalar y no en tu primera reunión. Escribe un `.env` con `llama-server`, OPUS-MT, voz Turbo y actas al terminar la reunión.
+
+El menú Inicio tiene **Cicada Companion** (el icono junto al reloj, sin consola), **Cicada Companion (consola)** para diagnosticar, **Carpeta de voces** y **Reparar o reinstalar componentes**. Al terminar, la casilla *Iniciar Cicada Companion ahora* (marcada) lo arranca. Para actualizar, el instalador te pide cerrar el companion (icono > **Salir**).
 
 Requisitos: Windows 10/11 y una GPU NVIDIA con un driver que soporte CUDA 12.4 o más. Opciones del asistente: tu voz clonada, VB-Cable (si falta; es un driver, pide administrador y reiniciar), icono en el escritorio y arrancar con Windows. Si una descarga falla, el detalle queda en `install.log` y **Reparar o reinstalar componentes** (menú Inicio) retoma donde se quedó. Al desinstalar se borran los componentes descargados, pero se conservan tu `.env`, `glossary.txt` y tus voces.
 
@@ -301,12 +314,13 @@ No cubre los subtítulos que responde Ollama (cuando OPUS-MT no tiene el par): s
 |---|---|
 | `Whisper could not start on cuda… Falling back to CPU` | Faltan cuBLAS/cuDNN. Reinstala con `scripts\install.ps1`; si persiste, instala el [CUDA Toolkit 12](https://developer.nvidia.com/cuda-downloads) |
 | Cicada: *can't hear audio* | Listening › Model debe ser exactamente `local-hearing` y el companion debe estar corriendo |
-| Cicada: timeout en la primera frase | Espera a ver `ready` en la ventana del companion antes de usar Cicada |
+| Cicada: timeout o error 503 en la primera frase | Espera a que el icono esté verde (o el panel diga *Listo*) antes de usar Cicada |
+| El icono está rojo | Pasa el ratón por encima para ver el motivo; **Ver registro** muestra el detalle. Si cambiaste un ajuste, `.env.bak` tiene la versión anterior |
 | Traducciones lentas | Revisa que Ollama esté en GPU (`ollama ps`) y que la línea `hear …` del log muestre el tiempo de `translate` |
 | Una frase tarda 10–15 s cada tanto | Está esperando detrás de las actas: configura `OLLAMA_NUM_PARALLEL=2` (ver *Requisitos*) y reinicia Ollama |
 | La voz no suena | Sin `VOICE_ENABLED=true` el companion responde 404 y Cicada usa la voz de Windows. Revisa el log |
 
-Inicia con `scripts\start.ps1 -Debug` para ver más detalle.
+Inicia con `scripts\start.ps1 -Console -Debug` para ver más detalle.
 
 ## Cómo funciona
 

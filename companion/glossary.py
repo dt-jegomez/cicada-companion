@@ -77,7 +77,7 @@ class Glossary:
         self._lock = threading.Lock()
         self._signature: tuple[int, int] | None = None
         self._directions: dict[str, _Direction] = {}
-        self._skipped = 0
+        self._skipped: list[int] = []  # line numbers
         self._refresh()
 
     # -- loading --------------------------------------------------------------------------------
@@ -97,18 +97,18 @@ class Glossary:
             signature = self._stat()
             if signature != self._signature or (signature is None and self._directions):
                 self._signature = signature
-                self._directions, self._skipped = self._load() if signature else ({}, 0)
+                self._directions, self._skipped = self._load() if signature else ({}, [])
             return self._directions
 
-    def _load(self) -> tuple[dict[str, _Direction], int]:
+    def _load(self) -> tuple[dict[str, _Direction], list[int]]:
         try:
             lines = self.path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
         except OSError as e:
             log.warning("glossary %s unreadable: %s", self.path, e)
-            return {}, 0
+            return {}, []
         entries: dict[str, dict[str, tuple[str, str]]] = {}
         direction: dict[str, tuple[str, str]] | None = None
-        skipped = 0
+        skipped: list[int] = []
         for number, raw in enumerate(lines, 1):
             line = raw.strip()
             if not line or line.startswith("#"):
@@ -117,7 +117,7 @@ class Glossary:
                 name = self._section(line)
                 if name is None:
                     log.warning("glossary line %d skipped (bad header): %s", number, line)
-                    skipped += 1
+                    skipped.append(number)
                     direction = None
                 else:
                     direction = entries.setdefault(name, {})
@@ -126,15 +126,15 @@ class Glossary:
             source, target = source.strip(), target.strip()
             if direction is None:
                 log.warning("glossary line %d skipped (outside a [source-target] section): %s", number, line)
-                skipped += 1
+                skipped.append(number)
             elif not sep or not source or not target:
                 log.warning("glossary line %d skipped (expected 'source = target'): %s", number, line)
-                skipped += 1
+                skipped.append(number)
             else:
                 direction[_key(source)] = (source, target)  # a repeated phrase: the last one wins
         directions = {name: _Direction(found) for name, found in entries.items() if found}
         log.info("glossary %s loaded: %s, %d line(s) skipped", self.path,
-                 {n: len(d.entries) for n, d in directions.items()} or "no entries", skipped)
+                 {n: len(d.entries) for n, d in directions.items()} or "no entries", len(skipped))
         return directions, skipped
 
     @staticmethod
@@ -172,5 +172,10 @@ class Glossary:
     def status(self) -> dict:
         directions = self._refresh()
         with self._lock:
-            skipped = self._skipped
+            skipped = len(self._skipped)
         return {"entries": {name: len(d.entries) for name, d in sorted(directions.items())}, "skipped": skipped}
+
+    def skipped_lines(self) -> list[int]:
+        self._refresh()
+        with self._lock:
+            return list(self._skipped)

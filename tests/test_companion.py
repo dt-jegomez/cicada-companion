@@ -111,6 +111,17 @@ class FakeVoice:
         yield b"\x02\x00" * 2400
 
 
+def wait_ready(client, seconds=5.0):
+    """Models load in the background now: wait until /health says ready."""
+    import time as clock
+
+    deadline = clock.monotonic() + seconds
+    while client.get("/health").json()["state"] != "ready":
+        assert clock.monotonic() < deadline, "the companion never became ready"
+        clock.sleep(0.01)
+    return client
+
+
 def make_client(hearer=None, voice=None):
     settings = Settings(preload=False)
     seen: list[dict] = []
@@ -553,7 +564,7 @@ def test_the_context_size_is_the_same_at_load_and_on_every_request():
     settings = Settings(preload=True, ollama_num_ctx=2048)
     seen: list[dict] = []
     with TestClient(create_app(settings, FakeHearer(), fake_ollama(settings, seen), None)) as client:
-        client.post("/v1/chat/completions", json=hear_body())
+        wait_ready(client).post("/v1/chat/completions", json=hear_body())
     assert seen[0]["options"] == {"num_ctx": 2048} and seen[1]["options"]["num_ctx"] == 2048
 
 
@@ -1044,7 +1055,7 @@ def test_a_broken_glossary_never_breaks_a_translation():
 
     client, _, opus = opus_client(glossary=Broken())
     with client:
-        r = client.post("/v1/chat/completions", json=hear_body())
+        r = wait_ready(client).post("/v1/chat/completions", json=hear_body())
     assert "[es->en]" in r.json()["choices"][0]["message"]["content"] and opus.terms_seen == [[]]
 
 

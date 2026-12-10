@@ -26,3 +26,6 @@ models-llm/
 
 # project page build output (scripts/build-site.py)
 _site/
+# the companion's log (the tray writes it) and the .env copy the panel keeps
+logs/
+.env.bak
