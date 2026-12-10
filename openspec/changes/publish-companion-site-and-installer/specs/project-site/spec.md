@@ -26,13 +26,19 @@ link to the releases list, where `SHA256SUMS.txt` and older versions are.
   release
 
 ### Requirement: Requirements stated before download
-Above or next to the download button the page SHALL state what the PC needs: Windows 10 or 11, an NVIDIA GPU whose
-driver supports CUDA 12.4 or newer, Cicada for Windows, VB-Cable for interpreting, and the approximate disk space and
-download size.
+Next to the download button the page SHALL name the essentials (Windows 10/11, NVIDIA GPU, download size). Before the
+installation steps it SHALL show a system requirements table with **Minimum** and **Recommended** columns, as games do,
+covering OS, GPU and video memory, driver (CUDA 12.4+), CPU, RAM and disk, plus Cicada and VB-Cable. It SHALL say which
+configuration was actually tested and mark the values that are estimates.
 
 #### Scenario: Visitor without NVIDIA GPU
 - **WHEN** a visitor with an AMD or Intel-only PC reads the page before downloading
 - **THEN** the page has already told them an NVIDIA GPU is required
+
+#### Scenario: Visitor compares their PC
+- **WHEN** a visitor with an 8 GB NVIDIA card reads the requirements table
+- **THEN** they can tell that it meets the minimum, what the recommended configuration adds, and which values were
+  measured rather than estimated
 
 ### Requirement: Unsigned installer guidance
 While the installer is not code-signed, the page SHALL say so, explain the Windows SmartScreen warning and how to
@@ -60,9 +66,22 @@ PC.
 - **THEN** they see that it is an unofficial companion, not made by Cicada's authors, with a link to Cicada
 
 ### Requirement: Languages
-The page SHALL be written in Spanish and SHALL include an English summary of what it is, the requirements and the
-download link.
+The page at the site's root SHALL be in English. Complete versions with the same content SHALL be served at `/es/`
+(Spanish), `/fr/` (French), `/pt/` (Brazilian Portuguese), `/de/` (German) and `/zh/` (Simplified Chinese). Every
+version SHALL offer a language menu in its header reaching all the others, and declare them as alternate languages.
 
-#### Scenario: English-speaking visitor
-- **WHEN** a visitor who does not read Spanish opens the page
-- **THEN** they find an English section with what the companion does, what it needs and the download button
+#### Scenario: Default language
+- **WHEN** a visitor opens `https://dt-jegomez.github.io/cicada-companion/`
+- **THEN** the page is in English
+
+#### Scenario: Switching language
+- **WHEN** a visitor on the English page picks "Deutsch" in the language menu
+- **THEN** they reach `/de/` with the same sections, requirements, settings and download button in German
+
+### Requirement: No missing translations
+A version SHALL NOT be published with any text missing from its language; the site build SHALL fail instead and name
+the language and the missing text.
+
+#### Scenario: Missing string
+- **WHEN** a new text is added to the English page but not to the French one
+- **THEN** the site build fails and says which key `fr` lacks

@@ -23,3 +23,6 @@ install.log
 tools/
 llama/
 models-llm/
+
+# project page build output (scripts/build-site.py)
+_site/

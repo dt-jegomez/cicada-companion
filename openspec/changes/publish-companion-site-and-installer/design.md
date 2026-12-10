@@ -25,7 +25,7 @@
 
 **Non-Goals:**
 - Code signing (phase 2, see Risks).
-- A build step for the site (no static-site generator, no npm).
+- A static-site generator or npm: the site build is one stdlib Python script.
 - Running GPU or end-to-end tests in CI; the release gate is the CPU test suite.
 
 ## Decisions
@@ -55,24 +55,39 @@ job would double that startup for no gain. Tests run on Windows because the comp
 `build.ps1` already passes `pyproject.toml`'s `version` to ISCC as `AppVersion`. Because step 1 refuses any tag that
 does not match it, the installer, the release and the project always agree, with one place (`pyproject.toml`) to bump.
 
-### 4. Static page in `site/`, deployed by its own workflow
-`site/index.html` + `site/style.css` + `site/img/` (screenshots of Cicada's settings and the installer wizard).
-`.github/workflows/pages.yml` runs on pushes to `main` that touch `site/**` (and on manual dispatch) using
-`actions/upload-pages-artifact` + `actions/deploy-pages`; Pages source = "GitHub Actions".
-**Why:** no build tool to maintain, and the workflow means only `site/` is published, not the whole repo.
-**Alternatives:** Jekyll from `/docs` (would mix the page with the project's internal docs and pull README-style pages
-into the site); a separate `gh-pages` branch (another branch to keep in sync).
+### 4. One template, one strings file per language, built by a stdlib script
+`site/template.html` holds the page once, with `{{key}}` placeholders; `site/i18n/<lang>.json` holds the text for `en`,
+`es`, `fr`, `pt`, `de` and `zh`; `site/style.css` and `site/img/` are shared. `scripts/build-site.py` (Python stdlib
+only) writes `_site/index.html` (English) and `_site/<lang>/index.html`, copies the assets, and fails naming the
+language and key when any string is missing or unused. `_site/` is not committed. `.github/workflows/pages.yml` runs the
+script on pushes to `main` that touch `site/**` or the script (and on manual dispatch), then
+`actions/upload-pages-artifact` + `actions/deploy-pages`; Pages source = "GitHub Actions". A pytest test builds the site
+too, so a missing translation also fails the normal test run.
+**Why:** six hand-kept copies of the same page drift apart as soon as one section changes; a template keeps the
+structure in one place and leaves translators only text. A 60-line script needs no toolchain.
+**Alternatives:** six static HTML files (simplest, but every layout edit is six edits); a JavaScript language switch on
+one page (one URL per language is lost, and the page needs JS to be readable); Jekyll or Hugo (a toolchain for one
+page); Jekyll from `/docs` (would mix the page with the project's internal docs).
 
 ### 5. The page links to the latest-download URL and does not call the GitHub API
 The button's `href` is the stable URL. **Why:** works without JavaScript, never hits API rate limits, and nothing to
 update per release. Showing the current version number is optional: a small script may fetch
 `api.github.com/repos/…/releases/latest` and fill in the version text, but the button must work if that call fails.
 
-### 6. Content: Spanish page, English summary, README stays the manual
-Sections, in order: what it solves (the three-problem table), requirements, download + SmartScreen + checksum, first
-start (what the installer downloads, ≈ 10 GB, 15–40 min), configure Cicada (the settings table), privacy (all local),
-FAQ/troubleshooting links into the README, English summary, footer with unofficial notice, MIT license and repo link.
-**Why:** the README already has the full detail; the page is the entry point and should not duplicate it.
+### 6. Content: English at the root, five more languages, README stays the manual
+Sections, in order: what it solves (the problem table), system requirements (Minimum / Recommended table, as games
+show it), install (download, checksum, SmartScreen, options, ≈ 10 GB, 15–40 min), configure Cicada (the settings
+table), privacy (all local), help links into the README, footer with unofficial notice, MIT license and repo link.
+Languages: English at `/`, then `/es/`, `/fr/`, `/pt/` (Brazilian), `/de/`, `/zh/` (Simplified, the language of
+Cicada's own community). Each page has a header language menu (`<details>`, no JavaScript) and `hreflang` alternates.
+Translations are written for this change, not machine output pasted in; a native speaker's review is welcome later.
+Requirements values: the only tested machine is an RTX 4060 Laptop 8 GB / i9-13900HX / 64 GB RAM / Windows 11, and the
+README measures VRAM (≈ 7.8 GB peak with everything loaded, the voice ≈ 2 GB of it). Minimum GPU = that 8 GB card;
+Recommended (12 GB) and the CPU/RAM/disk rows are estimates, labelled as such on the page. The minimum GPU generation
+is RTX 30: the installer sets the voice to bfloat16, which older cards do not run natively.
+**Why:** the README already has the full detail; the page is the entry point and should not duplicate it. English
+first reaches the most Cicada users; Spanish keeps the audience the project started with; Chinese reaches Cicada's
+own users.
 
 ### 7. Public-repo readiness is a checklist, not automation
 Audit of `docs/`, `SECURITY.md`, description/topics, unofficial notice and the VB-Cable pin are done once by hand before

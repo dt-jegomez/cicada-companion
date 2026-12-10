@@ -16,10 +16,10 @@ the repository public is the moment to fix all three at once.
 - **Stable download URL**: the asset keeps the same name in every release, so
   `https://github.com/dt-jegomez/cicada-companion/releases/latest/download/Cicada-Companion-Setup.exe` always points at
   the newest installer.
-- **Project page**: a single static page in `site/`, published to GitHub Pages by its own workflow. It explains what the
+- **Project page**: one page built from a template in `site/` into six languages, published to GitHub Pages by its own workflow. It explains what the
   companion solves, the requirements (Windows, NVIDIA GPU with CUDA 12.4+ driver, Cicada, VB-Cable), the download button,
   what to expect from SmartScreen with an unsigned installer, how to point Cicada at the companion, and that everything
-  runs locally. Spanish first, with a short English section.
+  runs locally. English by default, with full versions in Spanish, French, Portuguese, German and Chinese.
 - **Public-repo readiness**: an explicit checklist done before the visibility switch — audit `docs/` for personal
   details, add `SECURITY.md`, set the repo description and topics, state clearly in the README and the page that this is
   an unofficial companion for Cicada (no Cicada logo or branding), and pin the one download in `install-deps.ps1` that has
