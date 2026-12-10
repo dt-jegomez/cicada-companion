@@ -23,9 +23,9 @@
 
 ## 4. Project page
 
-- [ ] 4.1 Create `site/index.html` and `site/style.css` with the sections in design decision 6 (Spanish, plus the English summary), the download button on the latest-download URL, a releases link, the requirements, SmartScreen and `Get-FileHash` instructions, the Cicada settings table and the unofficial/local notice; verify it opens correctly from disk in a browser and at 375 px width
-- [ ] 4.2 Optionally add a small script that shows the latest version from the GitHub API; verify the button still downloads with JavaScript disabled and when the API call is blocked
-- [ ] 4.3 Add `.github/workflows/pages.yml` (on push to `main` touching `site/**` and `workflow_dispatch`, `upload-pages-artifact` + `deploy-pages`); verify the workflow file passes `actionlint` (or a dry `workflow_dispatch` run once the repo is public)
+- [x] 4.1 Create `site/index.html` and `site/style.css` with the sections in design decision 6 (Spanish, plus the English summary), the download button on the latest-download URL, a releases link, the requirements, SmartScreen and `Get-FileHash` instructions, the Cicada settings table and the unofficial/local notice; verify it opens correctly from disk in a browser and at 375 px width
+- [x] 4.2 Optionally add a small script that shows the latest version from the GitHub API; verify the button still downloads with JavaScript disabled and when the API call is blocked
+- [x] 4.3 Add `.github/workflows/pages.yml` (on push to `main` touching `site/**` and `workflow_dispatch`, `upload-pages-artifact` + `deploy-pages`); verify the workflow file passes `actionlint` (or a dry `workflow_dispatch` run once the repo is public)
 - [ ] 4.4 Add screenshots in `site/img/` (installer wizard, Cicada's AI Service settings) taken on the owner's PC with no personal data visible; verify each image is referenced from `index.html` and has `alt` text
 
 ## 5. Go public and first release
