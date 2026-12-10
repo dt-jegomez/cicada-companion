@@ -93,7 +93,7 @@
   "help_3_text": "：让团队里的人名和术语每次都译得一样。",
   "help_4_link": "提交 issue",
   "help_4_text": "，附上 <code>install.log</code> 或伴侣程序的日志。安全问题请参阅 <a href=\"https://github.com/dt-jegomez/cicada-companion/blob/main/SECURITY.md\">SECURITY.md</a>。",
-  "footer": "Cicada Companion 是一个独立项目，并非由<a href=\"https://github.com/wquguru/cicada\">知了（Cicada）</a>的作者制作或背书。代码以 MIT 许可证发布在 <a href=\"https://github.com/dt-jegomez/cicada-companion\">GitHub</a> 上。它下载的模型有各自的许可证（见 README）。",
+  "footer": "Cicada Companion 由<a href=\"https://github.com/wquguru/cicada\">知了（Cicada）</a>的一位贡献者开发，但它是一个独立项目：不属于 Cicada，也不属于其官方版本。代码以 MIT 许可证发布在 <a href=\"https://github.com/dt-jegomez/cicada-companion\">GitHub</a> 上。它下载的模型有各自的许可证（见 README）。",
   "js_version": "版本",
   "js_decimal": "."
 }
