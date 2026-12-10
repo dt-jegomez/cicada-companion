@@ -22,18 +22,24 @@ without a window.
 - **THEN** no console window appears
 
 ### Requirement: Tray icon shows the state
-The tray icon SHALL be yellow while the server is starting or loading models, green once it is ready, and red when the
-server process stopped unexpectedly, could not start, or a model it was configured to load failed. The icon's tooltip
-SHALL name the state and, when red, the reason in one line.
+The tray icon SHALL be green when the server is ready with every configured model loaded; yellow while it starts or
+loads, or when it is ready but a model with a fallback failed (voice, OPUS-MT, notes LLM); red when Cicada cannot use
+it: the server stopped or could not start, or Whisper failed. The tooltip SHALL name the state and, unless green, the
+reason in one line.
 
 #### Scenario: Normal start
 - **WHEN** the companion starts and every configured model loads
 - **THEN** the icon is yellow until the server reports ready, then green
 
-#### Scenario: A configured model fails
+#### Scenario: A model with a fallback fails
 - **GIVEN** `VOICE_ENABLED=true`
 - **WHEN** the voice model fails to load and the rest loads
-- **THEN** the icon is red and its tooltip names the voice model, while Cicada's endpoints keep answering as today
+- **THEN** the icon stays yellow after loading, its tooltip says the voice failed and Cicada uses the Windows voice,
+  and Cicada's endpoints keep answering as today
+
+#### Scenario: Whisper fails
+- **WHEN** Whisper fails to load on both the GPU and the CPU
+- **THEN** the icon is red and its tooltip says listening does not work
 
 #### Scenario: The port is taken
 - **WHEN** another program already listens on `COMPANION_PORT`

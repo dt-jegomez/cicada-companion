@@ -42,8 +42,8 @@ is reused) so quitting or a crash of the supervisor never leaves a server holdin
   sees code 3 and starts a new child. Any other exit while not quitting → red. `--supervised` is what lets the server
   accept a restart request; without it the request answers 409.
 - *State for the icon*: the supervisor polls `GET /health` every second while starting and every 5 s after: connection
-  refused + child alive → yellow; `state: loading` → yellow; `state: ready` with no failed component → green; a failed
-  component, or the child dead → red. "Port in use" is recognized from uvicorn's bind error in the log tail when the
+  refused + child alive → yellow; `state: loading` → yellow; `state: ready` with no failed component → green; `ready` with a
+  failed voice, OPUS-MT or LLM (each has a fallback) → yellow with the reason; Whisper failed, or the child dead → red. "Port in use" is recognized from uvicorn's bind error in the log tail when the
   child exits during start-up.
 - *Single instance*: a named mutex `Local\CicadaCompanionTray` (ctypes `CreateMutexW`). If it already exists the new
   process opens `http://127.0.0.1:<port>/` and exits. The same name is the installer's `AppMutex`.
@@ -227,6 +227,16 @@ than the page and changes often while it is new; every string change would need 
    `voices/` are untouched.
 2. Users who run `scripts\start.ps1` by hand now get the tray; `-Console` gives the old behavior (README updated).
 3. Rollback: reinstall rc2; nothing in `.env` or data files changes format.
+
+## Owner decisions (2026-12-10)
+
+- Panel and tray languages: English and Spanish (decision 9).
+- Icon colours: green, yellow or red depending on how usable the companion is — yellow also covers a failed model
+  that has a fallback; red only when Cicada cannot use the companion (decision 1, spec *Tray icon shows the state*).
+- The owner left the rest to the plan, which keeps what it proposed: 503 while loading (decision 3); the settings
+  form of decision 7; `COMPANION_HOST` in the form as two choices with a confirmed warning; deleting a voice
+  with confirmation; `scripts\start.ps1` starting the tray by default with `-Console` for the old behavior; and an
+  optional "start the companion" checkbox at the end of Setup (decision 10).
 
 ## Open Questions
 

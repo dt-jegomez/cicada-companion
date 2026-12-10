@@ -12,8 +12,8 @@ the next obstacle for a non-developer is this missing interface.
 
 - **No console**: the shortcuts start a small supervisor with `pythonw.exe` (no window). It shows an icon in the
   Windows notification area and runs the server as a hidden child process whose output goes to a log file.
-- **Tray icon**: green = ready, yellow = loading, red = error (the server stopped, could not start, or a model it was
-  told to load failed). Menu: *Abrir panel*, *Carpeta de voces*, *Ver registro*, *Salir*. A second start does not run a
+- **Tray icon**: green = ready with every model; yellow = loading, or ready but a model with a fallback failed (voice,
+  OPUS-MT, notes LLM); red = Cicada cannot use it (the server stopped or could not start, or Whisper failed). Menu: *Abrir panel*, *Carpeta de voces*, *Ver registro*, *Salir*. A second start does not run a
   second companion: it opens the panel.
 - **Models load in the background**: the server answers as soon as it starts, so the panel can show the loading. While
   loading, the `/v1/*` endpoints answer `503` with an OpenAI-style error instead of refusing the connection.
