@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="companion-token" content="__TOKEN__">
+<title>Cicada Companion</title>
+<link rel="icon" href="/panel/static/icon.ico">
+<link rel="stylesheet" href="/panel/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/panel/static/icon.ico" alt="" width="28" height="28"> <span>Cicada Companion</span></div>
+  <div id="pill" class="pill yellow"><span class="dot"></span><span id="pill-text" data-i18n="state_starting"></span></div>
+  <label class="lang"><span data-i18n="language"></span>
+    <select id="lang"><option value="es">Español</option><option value="en">English</option></select>
+  </label>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="status" class="active" data-i18n="tab_status"></button>
+  <button role="tab" data-tab="voices" data-i18n="tab_voices"></button>
+  <button role="tab" data-tab="settings" data-i18n="tab_settings"></button>
+  <button role="tab" data-tab="log" data-i18n="tab_log"></button>
+</nav>
+
+<main>
+  <div id="offline" class="banner red" hidden data-i18n="offline"></div>
+
+  <!-- Estado y conexión -->
+  <section id="tab-status" class="tab">
+    <div id="state-banner" class="banner" hidden></div>
+    <div class="grid">
+      <article class="card">
+        <h2 data-i18n="models_title"></h2>
+        <table class="components"><tbody id="components"></tbody></table>
+      </article>
+      <article class="card">
+        <h2 data-i18n="gpu_title"></h2>
+        <div id="gpu"></div>
+      </article>
+    </div>
+    <article class="card">
+      <h2 data-i18n="cicada_title"></h2>
+      <p class="hint" data-i18n="cicada_hint"></p>
+      <div id="exposed" class="banner yellow" hidden data-i18n="exposed_warning"></div>
+      <table class="values"><tbody id="cicada"></tbody></table>
+    </article>
+  </section>
+
+  <!-- Voces -->
+  <section id="tab-voices" class="tab" hidden>
+    <article class="card">
+      <h2 data-i18n="voices_title"></h2>
+      <p class="hint" data-i18n="voices_hint"></p>
+      <table class="voices"><tbody id="voice-list"></tbody></table>
+      <p id="voices-empty" class="hint" hidden data-i18n="voices_empty"></p>
+    </article>
+    <div class="grid">
+      <article class="card">
+        <h2 data-i18n="record_title"></h2>
+        <p class="hint" data-i18n="record_hint"></p>
+        <div class="row">
+          <button id="rec-start" class="primary" data-i18n="record_start"></button>
+          <button id="rec-stop" hidden data-i18n="record_stop"></button>
+          <span id="rec-time" class="mono">0.0 s</span>
+          <meter id="rec-level" min="0" max="1" value="0"></meter>
+        </div>
+        <p id="rec-msg" class="msg"></p>
+        <audio id="rec-preview" controls hidden></audio>
+        <div class="row">
+          <input id="rec-name" type="text" maxlength="40" pattern="[A-Za-z0-9_-]+" data-i18n-placeholder="voice_name_placeholder">
+          <button id="rec-save" disabled data-i18n="save"></button>
+        </div>
+      </article>
+      <article class="card">
+        <h2 data-i18n="upload_title"></h2>
+        <p class="hint" data-i18n="upload_hint"></p>
+        <input id="up-file" type="file" accept=".wav,.flac,.mp3,audio/wav,audio/flac,audio/mpeg">
+        <div class="row">
+          <input id="up-name" type="text" maxlength="40" pattern="[A-Za-z0-9_-]+" data-i18n-placeholder="voice_name_placeholder">
+          <button id="up-save" data-i18n="upload"></button>
+        </div>
+        <p id="up-msg" class="msg"></p>
+      </article>
+    </div>
+    <article class="card">
+      <h2 data-i18n="try_title"></h2>
+      <p id="try-off" class="banner yellow" hidden></p>
+      <div class="row">
+        <select id="try-voice"></select>
+        <input id="try-text" type="text" class="grow" value="We will ship the new version on Friday after the design review.">
+        <button id="try-go" class="primary" data-i18n="try_button"></button>
+      </div>
+      <p id="try-msg" class="msg"></p>
+      <audio id="try-audio" controls hidden></audio>
+    </article>
+  </section>
+
+  <!-- Glosario y ajustes -->
+  <section id="tab-settings" class="tab" hidden>
+    <article class="card">
+      <h2 data-i18n="glossary_title"></h2>
+      <p id="glossary-info" class="hint"></p>
+      <textarea id="glossary-text" spellcheck="false" rows="14"></textarea>
+      <div class="row">
+        <button id="glossary-save" class="primary" data-i18n="save"></button>
+        <span id="glossary-msg" class="msg"></span>
+      </div>
+    </article>
+    <article class="card">
+      <h2 data-i18n="settings_title"></h2>
+      <p class="hint" data-i18n="settings_hint"></p>
+      <form id="settings-form" autocomplete="off"></form>
+      <div id="secrets" hidden>
+        <h3 data-i18n="secrets_title"></h3>
+        <p class="hint" data-i18n="secrets_hint"></p>
+        <div id="secret-list"></div>
+      </div>
+      <div class="row sticky">
+        <button id="settings-save" class="primary" data-i18n="save"></button>
+        <button id="restart" data-i18n="restart"></button>
+        <span id="settings-msg" class="msg"></span>
+      </div>
+    </article>
+  </section>
+
+  <!-- Registro y diagnóstico -->
+  <section id="tab-log" class="tab" hidden>
+    <article class="card">
+      <h2 data-i18n="check_title"></h2>
+      <p class="hint" data-i18n="check_hint"></p>
+      <div class="row">
+        <button id="check-go" class="primary" data-i18n="check_button"></button>
+        <button id="report-copy" data-i18n="report_button"></button>
+        <span id="check-msg" class="msg"></span>
+      </div>
+      <table class="checks"><tbody id="checks"></tbody></table>
+    </article>
+    <article class="card">
+      <h2 data-i18n="log_title"></h2>
+      <div class="row">
+        <label><input id="log-problems" type="checkbox"> <span data-i18n="log_only_problems"></span></label>
+        <label><input id="log-follow" type="checkbox" checked> <span data-i18n="log_follow"></span></label>
+        <button id="log-refresh" data-i18n="refresh"></button>
+      </div>
+      <p id="log-none" class="hint" hidden data-i18n="log_none"></p>
+      <pre id="log" class="log"></pre>
+    </article>
+  </section>
+</main>
+<script src="/panel/static/app.js"></script>
+</body>
+</html>

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import shutil
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,43 +22,45 @@ def load_dotenv(path: Path) -> None:
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
-def _str(name: str, default: str) -> str:
-    value = os.environ.get(name, "").strip()
+def _str(env: Mapping[str, str], name: str, default: str) -> str:
+    value = env.get(name, "").strip()
     return value or default
 
 
-def _int(name: str, default: int) -> int:
-    value = os.environ.get(name, "").strip()
+def _int(env: Mapping[str, str], name: str, default: int) -> int:
+    value = env.get(name, "").strip()
     return int(value) if value else default
 
 
-def _float(name: str, default: float) -> float:
-    value = os.environ.get(name, "").strip()
+def _float(env: Mapping[str, str], name: str, default: float) -> float:
+    value = env.get(name, "").strip()
     return float(value) if value else default
 
 
-def _bool(name: str, default: bool) -> bool:
-    value = os.environ.get(name, "").strip().lower()
+def _bool(env: Mapping[str, str], name: str, default: bool) -> bool:
+    value = env.get(name, "").strip().lower()
     if not value:
         return default
     return value in {"1", "true", "yes", "on"}
 
 
 NOTES_MODES = ("off", "final", "live")
+LLM_ENGINES = ("ollama", "llama-server")
+TRANSLATE_ENGINES = ("ollama", "opus-mt")
 
 
-def _choice(name: str, default: str, valid: tuple[str, ...]) -> str:
-    value = _str(name, default).lower()
+def _choice(env: Mapping[str, str], name: str, default: str, valid: tuple[str, ...]) -> str:
+    value = _str(env, name, default).lower()
     if value not in valid:
         raise ValueError(f"{name} must be one of {', '.join(valid)}, not {value!r}")
     return value
 
 
-def _notes_mode(default: str) -> str:
+def _notes_mode(env: Mapping[str, str], default: str) -> str:
     """NOTES_MODE wins; without it the old NOTES_ENABLED means off (false) or live (true or unset)."""
-    if os.environ.get("NOTES_MODE", "").strip():
-        return _choice("NOTES_MODE", default, NOTES_MODES)
-    return "live" if _bool("NOTES_ENABLED", True) else "off"
+    if env.get("NOTES_MODE", "").strip():
+        return _choice(env, "NOTES_MODE", default, NOTES_MODES)
+    return "live" if _bool(env, "NOTES_ENABLED", True) else "off"
 
 
 @dataclass(frozen=True)
@@ -70,6 +74,16 @@ class Settings:
     translate_model: str = "qwen3.5:4b"
     ollama_keep_alive: str = "30m"
     ollama_num_ctx: int = 0  # 0 = Ollama's own setting
+    # Which program runs the language model: "ollama" (above), or "llama-server" (llama.cpp: the companion starts it
+    # with one GGUF file and stops it when idle; no Ollama needed). See companion/llama_server.py.
+    llm_engine: str = "ollama"
+    llama_server_path: str = "llama-server.exe"
+    llama_model_path: str = ""
+    llama_ctx: int = 16384  # tokens; a 30-minute meeting needs about 15000
+    llama_gpu_layers: int = 99  # 0 = CPU only (about 4x slower)
+    llama_threads: int = 0  # 0 = llama.cpp's choice
+    llama_idle_seconds: float = 120.0  # stop the server after this long without requests; 0 = keep it running
+    llama_startup_timeout: float = 180.0
     # Who translates: "ollama" (the LLM above) or "opus-mt" (a small dedicated model per language pair, on the CPU
     # by default, so it takes no GPU memory). Pairs it does not have still go to Ollama.
     translate_engine: str = "ollama"
@@ -121,43 +135,71 @@ class Settings:
             listed = self.opus_mt_pairs.replace("-", ",")
         return {code.strip().lower() for code in listed.split(",") if code.strip()}
 
+    def problems(self) -> list[tuple[str, str]]:
+        """Settings that parse but cannot work, as (setting, message). Start-up and the panel both refuse them."""
+        found: list[tuple[str, str]] = []
+        if self.translate_engine not in TRANSLATE_ENGINES:
+            found.append(("TRANSLATE_ENGINE", f"TRANSLATE_ENGINE must be ollama or opus-mt, not {self.translate_engine!r}"))
+        if not 0 < self.port < 65536:
+            found.append(("COMPANION_PORT", f"COMPANION_PORT must be between 1 and 65535, not {self.port}"))
+        if self.llm_engine == "llama-server":
+            if not self.llama_model_path or not Path(self.llama_model_path).is_file():
+                found.append(("LLAMA_MODEL_PATH", "LLM_ENGINE=llama-server needs LLAMA_MODEL_PATH to be a .gguf file "
+                                                  f"(now {self.llama_model_path!r})"))
+            if not shutil.which(self.llama_server_path):
+                found.append(("LLAMA_SERVER_PATH",
+                              f"LLAMA_SERVER_PATH {self.llama_server_path!r} is not a llama-server executable"))
+        return found
+
     @classmethod
-    def from_env(cls, env_file: Path | None = Path(".env")) -> "Settings":
-        if env_file is not None:
-            load_dotenv(env_file)
+    def from_env(cls, env_file: Path | None = Path(".env"), environ: Mapping[str, str] | None = None) -> "Settings":
+        """Settings from `environ` (default: the process environment, after reading `env_file` into it)."""
+        if environ is None:
+            if env_file is not None:
+                load_dotenv(env_file)
+            environ = os.environ
+        e = environ
         d = cls()
         return cls(
-            host=_str("COMPANION_HOST", d.host),
-            port=_int("COMPANION_PORT", d.port),
-            ollama_url=_str("OLLAMA_URL", d.ollama_url).rstrip("/"),
-            translate_model=_str("TRANSLATE_MODEL", d.translate_model),
-            ollama_keep_alive=_str("OLLAMA_KEEP_ALIVE", d.ollama_keep_alive),
-            ollama_num_ctx=_int("OLLAMA_NUM_CTX", d.ollama_num_ctx),
-            notes_mode=_notes_mode(d.notes_mode),
-            notes_max_ctx=_int("NOTES_MAX_CTX", d.notes_max_ctx),
-            translate_engine=_str("TRANSLATE_ENGINE", d.translate_engine),
-            opus_mt_pairs=_str("OPUS_MT_PAIRS", d.opus_mt_pairs),
-            opus_mt_device=_str("OPUS_MT_DEVICE", d.opus_mt_device),
-            opus_mt_threads=_int("OPUS_MT_THREADS", d.opus_mt_threads),
-            models_dir=Path(_str("MODELS_DIR", str(d.models_dir))),
+            host=_str(e, "COMPANION_HOST", d.host),
+            port=_int(e, "COMPANION_PORT", d.port),
+            ollama_url=_str(e, "OLLAMA_URL", d.ollama_url).rstrip("/"),
+            translate_model=_str(e, "TRANSLATE_MODEL", d.translate_model),
+            ollama_keep_alive=_str(e, "OLLAMA_KEEP_ALIVE", d.ollama_keep_alive),
+            ollama_num_ctx=_int(e, "OLLAMA_NUM_CTX", d.ollama_num_ctx),
+            notes_mode=_notes_mode(e, d.notes_mode),
+            notes_max_ctx=_int(e, "NOTES_MAX_CTX", d.notes_max_ctx),
+            llm_engine=_choice(e, "LLM_ENGINE", d.llm_engine, LLM_ENGINES),
+            llama_server_path=_str(e, "LLAMA_SERVER_PATH", d.llama_server_path),
+            llama_model_path=_str(e, "LLAMA_MODEL_PATH", d.llama_model_path),
+            llama_ctx=_int(e, "LLAMA_CTX", d.llama_ctx),
+            llama_gpu_layers=_int(e, "LLAMA_GPU_LAYERS", d.llama_gpu_layers),
+            llama_threads=_int(e, "LLAMA_THREADS", d.llama_threads),
+            llama_idle_seconds=_float(e, "LLAMA_IDLE_SECONDS", d.llama_idle_seconds),
+            llama_startup_timeout=_float(e, "LLAMA_STARTUP_TIMEOUT", d.llama_startup_timeout),
+            translate_engine=_str(e, "TRANSLATE_ENGINE", d.translate_engine),
+            opus_mt_pairs=_str(e, "OPUS_MT_PAIRS", d.opus_mt_pairs),
+            opus_mt_device=_str(e, "OPUS_MT_DEVICE", d.opus_mt_device),
+            opus_mt_threads=_int(e, "OPUS_MT_THREADS", d.opus_mt_threads),
+            models_dir=Path(_str(e, "MODELS_DIR", str(d.models_dir))),
             # Unlike _str, an empty value is meaningful here: it turns the glossary off.
-            glossary_path=os.environ.get("GLOSSARY_PATH", d.glossary_path).strip(),
-            hear_model_id=_str("HEAR_MODEL_ID", d.hear_model_id),
-            whisper_model=_str("WHISPER_MODEL", d.whisper_model),
-            whisper_device=_str("WHISPER_DEVICE", d.whisper_device),
-            whisper_compute_type=_str("WHISPER_COMPUTE_TYPE", d.whisper_compute_type),
-            whisper_beam_size=_int("WHISPER_BEAM_SIZE", d.whisper_beam_size),
-            whisper_languages=_str("WHISPER_LANGUAGES", d.whisper_languages),
-            voice_enabled=_bool("VOICE_ENABLED", d.voice_enabled),
-            voice_model_id=_str("VOICE_MODEL_ID", d.voice_model_id),
-            voice_device=_str("VOICE_DEVICE", d.voice_device),
-            voice_engine=_str("VOICE_ENGINE", d.voice_engine),
-            voice_dtype=_str("VOICE_DTYPE", d.voice_dtype),
-            voices_dir=Path(_str("VOICES_DIR", str(d.voices_dir))),
-            voice_language=_str("VOICE_LANGUAGE", d.voice_language),
-            voice_cfg_weight=_float("VOICE_CFG_WEIGHT", d.voice_cfg_weight),
-            voice_exaggeration=_float("VOICE_EXAGGERATION", d.voice_exaggeration),
-            voice_first_piece_chars=_int("VOICE_FIRST_PIECE_CHARS", d.voice_first_piece_chars),
-            hear_debug_dir=os.environ.get("HEAR_DEBUG_DIR", d.hear_debug_dir).strip(),
-            preload=_bool("PRELOAD", d.preload),
+            glossary_path=e.get("GLOSSARY_PATH", d.glossary_path).strip(),
+            hear_model_id=_str(e, "HEAR_MODEL_ID", d.hear_model_id),
+            whisper_model=_str(e, "WHISPER_MODEL", d.whisper_model),
+            whisper_device=_str(e, "WHISPER_DEVICE", d.whisper_device),
+            whisper_compute_type=_str(e, "WHISPER_COMPUTE_TYPE", d.whisper_compute_type),
+            whisper_beam_size=_int(e, "WHISPER_BEAM_SIZE", d.whisper_beam_size),
+            whisper_languages=_str(e, "WHISPER_LANGUAGES", d.whisper_languages),
+            voice_enabled=_bool(e, "VOICE_ENABLED", d.voice_enabled),
+            voice_model_id=_str(e, "VOICE_MODEL_ID", d.voice_model_id),
+            voice_device=_str(e, "VOICE_DEVICE", d.voice_device),
+            voice_engine=_str(e, "VOICE_ENGINE", d.voice_engine),
+            voice_dtype=_str(e, "VOICE_DTYPE", d.voice_dtype),
+            voices_dir=Path(_str(e, "VOICES_DIR", str(d.voices_dir))),
+            voice_language=_str(e, "VOICE_LANGUAGE", d.voice_language),
+            voice_cfg_weight=_float(e, "VOICE_CFG_WEIGHT", d.voice_cfg_weight),
+            voice_exaggeration=_float(e, "VOICE_EXAGGERATION", d.voice_exaggeration),
+            voice_first_piece_chars=_int(e, "VOICE_FIRST_PIECE_CHARS", d.voice_first_piece_chars),
+            hear_debug_dir=e.get("HEAR_DEBUG_DIR", d.hear_debug_dir).strip(),
+            preload=_bool(e, "PRELOAD", d.preload),
         )

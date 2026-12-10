@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="{{html_lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  <meta name="color-scheme" content="light dark">
+  <link rel="canonical" href="{{canonical}}">
+  {{alternates}}
+  <link rel="stylesheet" href="{{root}}style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23127a5a'/%3E%3Cpath d='M9 12v8M14 9v14M19 11v10M24 14v4' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="#">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M9 12v8M14 9v14M19 11v10M24 14v4"/></svg>
+        Cicada Companion
+      </a>
+      <nav aria-label="{{nav_label}}">
+        <a href="#requirements">{{nav_requirements}}</a>
+        <a href="#install">{{nav_install}}</a>
+        <a href="#configure">{{nav_configure}}</a>
+        <a href="#privacy">{{nav_privacy}}</a>
+        <a href="https://github.com/dt-jegomez/cicada-companion">GitHub</a>
+        <details class="lang">
+          <summary aria-label="{{lang_menu_label}}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3Z"/></svg>{{lang_name}}</summary>
+          <ul>
+            {{lang_menu}}
+          </ul>
+        </details>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <p class="badge">{{badge}} <a href="https://github.com/wquguru/cicada">Cicada</a></p>
+        <h1>{{hero_title}}</h1>
+        <p class="lead">{{hero_lead}}</p>
+        <div class="cta">
+          <a class="button" id="download" href="https://github.com/dt-jegomez/cicada-companion/releases/latest/download/Cicada-Companion-Setup.exe">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+            {{download_button}}
+          </a>
+          <p class="cta-meta"><span id="version"></span>{{download_meta}} · <a href="https://github.com/dt-jegomez/cicada-companion/releases">{{download_all}}</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="solves">
+      <h2 id="solves">{{solves_title}}</h2>
+      <p>{{solves_intro}}</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">{{solves_col_cicada}}</th><th scope="col">{{solves_col_companion}}</th></tr></thead>
+          <tbody>
+            <tr><td>{{solves_1_problem}}</td><td>{{solves_1_answer}}</td></tr>
+            <tr><td>{{solves_2_problem}}</td><td>{{solves_2_answer}}</td></tr>
+            <tr><td>{{solves_3_problem}}</td><td>{{solves_3_answer}}</td></tr>
+            <tr><td>{{solves_4_problem}}</td><td>{{solves_4_answer}}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="requirements">
+      <h2 id="requirements">{{req_title}}</h2>
+      <div class="table-scroll">
+        <table class="reqs">
+          <thead><tr><th scope="col"><span class="visually-hidden">{{req_col_item}}</span></th><th scope="col">{{req_col_min}}</th><th scope="col" class="rec">{{req_col_rec}}</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">{{req_os}}</th><td>{{req_os_min}}</td><td>{{req_os_rec}}</td></tr>
+            <tr><th scope="row">{{req_gpu}}</th><td>{{req_gpu_min}}</td><td>{{req_gpu_rec}}</td></tr>
+            <tr><th scope="row">{{req_driver}}</th><td colspan="2">{{req_driver_both}}</td></tr>
+            <tr><th scope="row">{{req_cpu}}</th><td>{{req_cpu_min}}</td><td>{{req_cpu_rec}}</td></tr>
+            <tr><th scope="row">{{req_ram}}</th><td>{{req_ram_min}}</td><td>{{req_ram_rec}}</td></tr>
+            <tr><th scope="row">{{req_disk}}</th><td>{{req_disk_min}}</td><td>{{req_disk_rec}}</td></tr>
+            <tr><th scope="row">{{req_other}}</th><td colspan="2">{{req_other_both}}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">{{req_tested}}</p>
+      <p class="note">{{req_notes}}</p>
+    </section>
+
+    <section class="wrap" aria-labelledby="install">
+      <h2 id="install">{{install_title}}</h2>
+      <ol class="steps">
+        <li>
+          <h3>{{step1_title}}</h3>
+          <p>{{step1_text}}</p>
+        </li>
+        <li>
+          <h3>{{step2_title}}</h3>
+          <p>{{step2_text}}</p>
+          <pre><code>Get-FileHash "$env:USERPROFILE\Downloads\Cicada-Companion-Setup.exe" -Algorithm SHA256</code></pre>
+          <p>{{step2_after}}</p>
+        </li>
+        <li>
+          <h3>{{step3_title}}</h3>
+          <p>{{step3_text}}</p>
+        </li>
+        <li>
+          <h3>{{step4_title}}</h3>
+          <p>{{step4_text}}</p>
+          <p class="note">{{step4_note}}</p>
+        </li>
+        <li>
+          <h3>{{step5_title}}</h3>
+          <p>{{step5_text}}</p>
+        </li>
+        <li>
+          <h3>{{step6_title}}</h3>
+          <p>{{step6_text}}</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="wrap" aria-labelledby="configure">
+      <h2 id="configure">{{config_title}}</h2>
+      <p>{{config_intro}}</p>
+      <div class="table-scroll">
+        <table class="settings">
+          <thead><tr><th scope="col">{{config_col_section}}</th><th scope="col">{{config_col_field}}</th><th scope="col">{{config_col_value}}</th></tr></thead>
+          <tbody>
+            <tr><th scope="row" rowspan="4">Translation and notes</th><td>URL</td><td><code>http://127.0.0.1:8765/v1</code></td></tr>
+            <tr><td>Key</td><td><em>{{config_empty}}</em></td></tr>
+            <tr><td>Model</td><td><code>qwen3.5:4b</code></td></tr>
+            <tr><td>Notes</td><td>Same service</td></tr>
+            <tr><th scope="row" rowspan="2">Listening</th><td>Model</td><td><code>local-hearing</code></td></tr>
+            <tr><td>URL</td><td><em>{{config_empty}}</em> (same as above)</td></tr>
+            <tr><th scope="row" rowspan="3">Interpreting voice</th><td>Model</td><td><code>chatterbox</code></td></tr>
+            <tr><td>Voice</td><td><code>{{voice_name}}</code> {{config_voice_hint}}</td></tr>
+            <tr><td>URL</td><td><em>{{config_empty}}</em> (same as above)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>{{config_after}}</p>
+    </section>
+
+    <section class="wrap" aria-labelledby="privacy">
+      <h2 id="privacy">{{privacy_title}}</h2>
+      <div class="cards">
+        <div class="card">
+          <h3>{{privacy_1_title}}</h3>
+          <p>{{privacy_1_text}}</p>
+        </div>
+        <div class="card">
+          <h3>{{privacy_2_title}}</h3>
+          <p>{{privacy_2_text}}</p>
+        </div>
+        <div class="card">
+          <h3>{{privacy_3_title}}</h3>
+          <p>{{privacy_3_text}}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="help">
+      <h2 id="help">{{help_title}}</h2>
+      <p>{{help_readme_lang}}</p>
+      <ul class="links">
+        <li><a href="https://github.com/dt-jegomez/cicada-companion#soluci%C3%B3n-de-problemas">{{help_1_link}}</a>{{help_1_text}}</li>
+        <li><a href="https://github.com/dt-jegomez/cicada-companion#memoria-de-video-8-gb">{{help_2_link}}</a>{{help_2_text}}</li>
+        <li><a href="https://github.com/dt-jegomez/cicada-companion#glosario">{{help_3_link}}</a>{{help_3_text}}</li>
+        <li><a href="https://github.com/dt-jegomez/cicada-companion/issues">{{help_4_link}}</a>{{help_4_text}}</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>{{footer}}</p>
+    </div>
+  </footer>
+
+  <script>
+    // Optional: show the newest version next to the button. The button works without this.
+    fetch("https://api.github.com/repos/dt-jegomez/cicada-companion/releases/latest")
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(release => {
+        const exe = (release.assets || []).find(a => a.name === "Cicada-Companion-Setup.exe");
+        const size = exe ? ` · ${(exe.size / 1048576).toFixed(1).replace(".", "{{js_decimal}}")} MB` : "";
+        document.getElementById("version").textContent = `{{js_version}} ${release.tag_name.replace(/^v/, "")}${size} · `;
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>

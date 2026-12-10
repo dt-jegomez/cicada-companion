@@ -16,3 +16,16 @@ voices/*
 # voice A/B listening test output
 voice-ab/
 debug-clips/
+
+# installer output and what install-deps.ps1 downloads next to the code
+dist/
+install.log
+tools/
+llama/
+models-llm/
+
+# project page build output (scripts/build-site.py)
+_site/
+# the companion's log (the tray writes it) and the .env copy the panel keeps
+logs/
+.env.bak

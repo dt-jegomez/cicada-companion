@@ -2,6 +2,14 @@
 
 Servidor local para [Cicada (知了)](https://github.com/wquguru/cicada) en Windows: **escucha, traduce y habla con tu propia voz sin servicios en la nube**. Se conecta a Cicada por la opción **Other (OpenAI-compatible)**, así que no hace falta modificar Cicada.
 
+> **Proyecto independiente y no oficial.** No lo hacen ni lo respaldan los autores de [Cicada](https://github.com/wquguru/cicada); solo usa la configuración *Other (OpenAI-compatible)* que Cicada ya ofrece. / *Independent, unofficial companion; not made or endorsed by Cicada's authors.*
+
+## Descargar
+
+**[Descargar `Cicada-Companion-Setup.exe`](https://github.com/dt-jegomez/cicada-companion/releases/latest/download/Cicada-Companion-Setup.exe)** (Windows 10/11 con GPU NVIDIA) · [todas las versiones y `SHA256SUMS.txt`](https://github.com/dt-jegomez/cicada-companion/releases) · [página del proyecto](https://dt-jegomez.github.io/cicada-companion/)
+
+El instalador todavía no está firmado: Windows puede mostrar *"Windows protegió tu PC"*. Comprueba antes que su SHA-256 coincide con el de `SHA256SUMS.txt` (`Get-FileHash .\Cicada-Companion-Setup.exe`) y luego elige **Más información › Ejecutar de todas formas**. Qué instala y qué descarga: *[Con el instalador](#con-el-instalador-sin-python-ni-ollama)*. Si prefieres instalarlo a mano desde el código (para desarrollar), sigue *[Instalación](#instalación)*.
+
 ```
                  Cicada (Windows)
                         │  http://127.0.0.1:8765/v1
@@ -45,13 +53,40 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Voice
 ```
 
-Arranca el servidor y deja la ventana abierta:
+Arranca el companion:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
 
-La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz, Chatterbox (≈ 3 GB). Al cargar, Whisper hace una transcripción de prueba para confirmar que la GPU funciona; debes ver `Whisper large-v3-turbo ready on cuda (float16)`. Si dice `on cpu`, mira *Solución de problemas*. `http://127.0.0.1:8765/health` también muestra `hear_device`. Cuando veas `ready`, está listo. Para comprobarlo desde otra ventana, `scripts\smoke-test.ps1` repite los mismos pasos que **Save and check** de Cicada (modelos, traducción, JSON y escucha) y muestra `ok`/`FAIL` en cada uno.
+No abre ninguna consola: aparece un icono junto al reloj. **Amarillo** mientras carga los modelos (o si falló uno que tiene sustituto, como la voz: Cicada usa entonces la de Windows), **verde** cuando está listo y **rojo** si Cicada no puede usarlo (se detuvo, el puerto está ocupado, un ajuste de `.env` no vale o Whisper no cargó). Pasa el ratón por encima para ver el motivo. Su menú: **Abrir panel**, **Carpeta de voces**, **Ver registro** y **Salir**. El registro queda en `logs\companion.log`.
+
+El **panel** está en `http://127.0.0.1:8765/` (doble clic en el icono). Solo responde en tu PC, aunque `COMPANION_HOST` abra el companion a la red, y funciona sin internet. Tiene cuatro pestañas:
+
+- **Estado**: cada modelo (Whisper, voz, OPUS-MT, LLM de actas) con su estado y dispositivo, la VRAM en uso y los valores para Cicada, cada uno con un botón para copiarlo.
+- **Voces**: tus muestras de `voices\`; grabar una de 10 a 20 s en el navegador o subir un WAV, FLAC o MP3; escucharla, borrarla y probar cómo suena en inglés.
+- **Glosario y ajustes**: editar `glossary.txt` (se aplica al guardar) y los ajustes principales de `.env` (la copia anterior queda en `.env.bak`), con **Reiniciar** para aplicarlos. Los valores secretos (`*KEY*`, `*TOKEN*`…) nunca se muestran. `COMPANION_HOST` solo se cambia a mano en `.env`.
+- **Registro**: el log, **Comprobar** (los mismos pasos que **Save and check** de Cicada: modelos, traducción, JSON y escucha) y **Copiar informe** para pedir ayuda (sin secretos, sin tu carpeta de usuario y sin lo que se dijo en reuniones).
+
+Para verlo todo en una ventana, como antes, usa `scripts\start.ps1 -Console` (o **Cicada Companion (consola)** en el menú Inicio); se detiene con Ctrl+C.
+
+La primera vez descarga el modelo de Whisper (≈ 1,6 GB) y, si activaste la voz, Chatterbox (≈ 3 GB). Al cargar, Whisper hace una transcripción de prueba para confirmar que la GPU funciona; el panel muestra Whisper `cuda` (en la consola: `Whisper large-v3-turbo ready on cuda (float16)`). Si dice `cpu`, mira *Solución de problemas*. Mientras carga, Cicada recibe `503 the companion is loading`. `scripts\smoke-test.ps1` hace la misma comprobación que el panel desde PowerShell.
+
+### Con el instalador (sin Python ni Ollama)
+
+`Cicada-Companion-Setup.exe` (2 MB) instala el companion para tu usuario, sin permisos de administrador, en `%LOCALAPPDATA%\Programs\CicadaCompanion`. Después descarga lo que no cabe en él: Python 3.11 (con uv), PyTorch, Whisper, tu voz (Chatterbox Turbo), OPUS-MT, llama.cpp con CUDA y el modelo de actas Qwen3.5 4B (2,7 GB). uv, llama.cpp, el modelo de actas y VB-Cable se verifican contra un SHA-256 fijo; los paquetes de Python (pip) y los modelos de Hugging Face llegan por HTTPS desde sus servicios. En total son unos 10 GB y de 15 a 40 minutos según tu conexión. Al final carga cada modelo una vez, así que un driver o una GPU que no sirven aparecen al instalar y no en tu primera reunión. Escribe un `.env` con `llama-server`, OPUS-MT, voz Turbo y actas al terminar la reunión.
+
+El menú Inicio tiene **Cicada Companion** (el icono junto al reloj, sin consola), **Cicada Companion (consola)** para diagnosticar, **Carpeta de voces** y **Reparar o reinstalar componentes**. Al terminar, la casilla *Iniciar Cicada Companion ahora* (marcada) lo arranca. Para actualizar, el instalador te pide cerrar el companion (icono > **Salir**).
+
+Requisitos: Windows 10/11 y una GPU NVIDIA con un driver que soporte CUDA 12.4 o más. Opciones del asistente: tu voz clonada, VB-Cable (si falta; es un driver, pide administrador y reiniciar), icono en el escritorio y arrancar con Windows. Si una descarga falla, el detalle queda en `install.log` y **Reparar o reinstalar componentes** (menú Inicio) retoma donde se quedó. Al desinstalar se borran los componentes descargados, pero se conservan tu `.env`, `glossary.txt` y tus voces.
+
+Para generar el instalador hace falta [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\build.ps1
+```
+
+El resultado queda en `dist\Cicada-Companion-Setup.exe`. Las versiones y checksums de lo que descarga están en la parte alta de `installer\install-deps.ps1`. Los modelos de Hugging Face (Whisper, voz) se guardan en la caché de tu usuario (`%USERPROFILE%\.cache\huggingface`), que el desinstalador no toca.
 
 ## Configurar Cicada
 
@@ -68,7 +103,7 @@ El asistente de primer inicio de Cicada solo ofrece Ling, OpenRouter o ZenMux (v
 | Listening | Model | `local-hearing` |
 | | URL | *(vacío = same as above)* |
 | Interpreting voice | Model | `chatterbox` |
-| | Voice | `juan` (el nombre de tu archivo en `voices/`) |
+| | Voice | `mi-voz` (el nombre de tu archivo en `voices/`) |
 | | URL | *(vacío = same as above)* |
 
 Si no instalaste la voz, deja vacío **Interpreting voice › Model**: Cicada usa la voz de Windows. Presiona **Save and check** en cada sección. Si algo falla, el detalle está en `%TEMP%\cicada-debug.log`: busca la línea `ai custom: check -> …`. Con el companion debería decir `hear=ok` y la traducción no debería decir `thinks`. Luego en **Settings › Interpreting** elige **English** como idioma de destino, y en tu app de reuniones usa **CABLE Output** como micrófono.
@@ -78,8 +113,8 @@ Si no instalaste la voz, deja vacío **Interpreting voice › Model**: Cicada us
 ## Tu voz
 
 1. Graba 10–20 segundos hablando con naturalidad, sin ruido ni música. Puede ser en español: el modelo habla inglés con tu voz.
-2. Guárdalo como `voices\juan.wav` (también sirve `.flac` o `.mp3`).
-3. En Cicada, **Interpreting voice › Voice**: `juan`.
+2. Guárdalo como `voices\mi-voz.wav` (también sirve `.flac` o `.mp3`).
+3. En Cicada, **Interpreting voice › Voice**: `mi-voz`.
 
 La carpeta `voices/` está en `.gitignore`: tu voz nunca se sube al repositorio.
 
@@ -147,6 +182,29 @@ Cicada escribe actas (notas de la reunión: temas, decisiones, tareas) cada 45 s
 | `live` | el modelo escribe cada acta que Cicada pide | igual |
 
 Con acta vacía (un "—") Cicada no muestra error; la ventana de notas solo dice "—". El companion distingue las actas en vivo de las finales por el texto del prompt de Cicada; si Cicada cambia ese texto, las trata como en vivo (nunca carga el modelo a mitad de reunión) y lo avisa una vez en el log. En `final`, las actas vacías llevan hasta 20 frases de tu glosario como nombres, para que Cicada las siga pasando a Whisper. En `final` con `TRANSLATE_ENGINE=opus-mt`, Ollama no se carga al arrancar: se carga cuando termina la reunión.
+
+### Sin Ollama: `LLM_ENGINE=llama-server`
+
+Con `LLM_ENGINE=llama-server` el companion no usa Ollama: arranca por su cuenta [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) con un archivo GGUF y lo detiene tras `LLAMA_IDLE_SECONDS` (120 s) sin pedidos, así que la GPU queda libre para la voz. Solo hacen falta `llama-server.exe` (la versión CUDA, junto con sus DLL de CUDA en la misma carpeta) y el modelo. En `.env`:
+
+```
+LLM_ENGINE=llama-server
+LLAMA_SERVER_PATH=C:\cicada\llama\llama-server.exe
+LLAMA_MODEL_PATH=C:\cicada\models\Qwen3.5-4B-Q4_K_M.gguf
+NOTES_MODE=final
+TRANSLATE_ENGINE=opus-mt
+```
+
+Las actas se escriben limitadas por un esquema JSON (`companion/notes_schema.py`): como máximo 4 ids de evidencia por elemento, 8 temas, 4 puntos por tema, etc. Sin ese límite un modelo de 4B llena los 6000 tokens que Cicada permite con ids de evidencia y el JSON queda cortado. Si Cicada cambia el formato de sus actas, el companion deja de reconocerlo y pide JSON simple en vez de forzar uno obsoleto.
+
+Medido con Qwen3.5 4B Q4_K_M (2,7 GB) en una RTX 4060 Laptop de 8 GB, con `scripts/notes-models-bench.py`:
+
+| Acta final | CPU, sin esquema | GPU, sin esquema | **GPU, con esquema** |
+|---|---|---|---|
+| Reunión de 4,5 min | 70 s | 18 s | **22 s** |
+| Reunión sintética de 30 min | 640 s, JSON cortado | 98 s, JSON cortado | **44 s, JSON válido** |
+
+Cicada espera 90 s por las actas, así que en CPU solo cabe la reunión corta (`LLAMA_GPU_LAYERS=0`). Con la voz activa las actas esperan su turno en la GPU, igual que con Ollama.
 
 `NOTES_ENABLED` está **obsoleto**: se sigue leyendo si no hay `NOTES_MODE` (`false` = `off`, `true` = `live`), y `NOTES_MODE` gana si están los dos.
 
@@ -256,12 +314,13 @@ No cubre los subtítulos que responde Ollama (cuando OPUS-MT no tiene el par): s
 |---|---|
 | `Whisper could not start on cuda… Falling back to CPU` | Faltan cuBLAS/cuDNN. Reinstala con `scripts\install.ps1`; si persiste, instala el [CUDA Toolkit 12](https://developer.nvidia.com/cuda-downloads) |
 | Cicada: *can't hear audio* | Listening › Model debe ser exactamente `local-hearing` y el companion debe estar corriendo |
-| Cicada: timeout en la primera frase | Espera a ver `ready` en la ventana del companion antes de usar Cicada |
+| Cicada: timeout o error 503 en la primera frase | Espera a que el icono esté verde (o el panel diga *Listo*) antes de usar Cicada |
+| El icono está rojo | Pasa el ratón por encima para ver el motivo; **Ver registro** muestra el detalle. Si cambiaste un ajuste, `.env.bak` tiene la versión anterior |
 | Traducciones lentas | Revisa que Ollama esté en GPU (`ollama ps`) y que la línea `hear …` del log muestre el tiempo de `translate` |
 | Una frase tarda 10–15 s cada tanto | Está esperando detrás de las actas: configura `OLLAMA_NUM_PARALLEL=2` (ver *Requisitos*) y reinicia Ollama |
 | La voz no suena | Sin `VOICE_ENABLED=true` el companion responde 404 y Cicada usa la voz de Windows. Revisa el log |
 
-Inicia con `scripts\start.ps1 -Debug` para ver más detalle.
+Inicia con `scripts\start.ps1 -Console -Debug` para ver más detalle.
 
 ## Cómo funciona
 
@@ -291,6 +350,23 @@ powershell -ExecutionPolicy Bypass -File scripts\e2e-hear.ps1 -Wav mi-frase.wav 
 ```
 
 Genera una frase con una voz de Windows, la convierte a WAV de 16 kHz mono, la envía igual que Cicada y muestra las tres líneas y el tiempo de Whisper, de la traducción y el total. Los tiempos de cada etapa vienen en el header `Server-Timing` de la respuesta. La primera vuelta incluye la carga del modelo en Ollama. Si Windows no tiene voz en español (*Configuración › Hora e idioma › Voz › Agregar voces*), prueba inglés → español, que pasa por las mismas etapas.
+
+### Publicar una versión
+
+El workflow `.github/workflows/release.yml` arma el instalador y publica la release cuando subes un tag `v…`; no hace falta compilar nada en tu PC.
+
+1. Sube `version` en `pyproject.toml` (por ejemplo a `0.2.0`), haz commit y súbelo a `main`.
+2. Prueba primero con una prerelease, que no cambia el enlace de descarga:
+   ```powershell
+   git tag v0.2.0-rc1
+   git push origin v0.2.0-rc1
+   ```
+   En **Actions › release** verás el paso a paso. La release aparece en **Releases** marcada como *Pre-release*, con `Cicada-Companion-Setup.exe` y `SHA256SUMS.txt`. Instálala y comprueba que arranca.
+3. Publica la versión final con `git tag v0.2.0` y `git push origin v0.2.0`. Pasa a ser *Latest* y el enlace `releases/latest/download/Cicada-Companion-Setup.exe` (el del README y de la página) ya baja esta versión.
+
+Si el número del tag no coincide con `pyproject.toml` o falla un test, el workflow se detiene y no publica nada; el registro dice el motivo. Para corregir un tag mal puesto: `git push origin :refs/tags/v0.2.0` y `git tag -d v0.2.0`.
+
+**Retirar una versión mala:** en **Releases**, edítala y márcala como *Pre-release* (o bórrala). El enlace de descarga vuelve a la versión anterior. Después publica el arreglo con un número nuevo; no reutilices un tag ya publicado.
 
 ## Licencias
 
