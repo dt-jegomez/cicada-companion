@@ -1,0 +1,45 @@
+name: Bug report / Reportar un problema / 报告问题
+description: Something in the companion does not work. English, Español o 中文.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! If the problem is in Cicada itself (its settings, wizard or timeouts), please report it in [Cicada's repository](https://github.com/wquguru/cicada/issues) instead.
+        Security problems: see [SECURITY.md](https://github.com/dt-jegomez/cicada-companion/blob/main/SECURITY.md), not a public issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / ¿Qué pasó? / 发生了什么？
+      description: What you did, what you expected and what you saw instead. Include Cicada's message if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Copy report / Copiar informe
+      description: |
+        Panel (`http://127.0.0.1:8765/`, double-click the tray icon) › **Log** › **Copy report**. It has no secrets, no user folder and nothing said in meetings.
+        If the panel does not open, paste the end of `logs\companion.log` or `install.log` instead.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it? / ¿Cómo lo instalaste?
+      options:
+        - Installer (Cicada-Companion-Setup.exe)
+        - From source (scripts\install.ps1)
+    validations:
+      required: true
+  - type: input
+    id: cicada
+    attributes:
+      label: Cicada version / Versión de Cicada
+      placeholder: "e.g. 1.11.0"
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and video memory / GPU y memoria de video
+      placeholder: "e.g. RTX 4060 Laptop 8 GB, driver 566.36"

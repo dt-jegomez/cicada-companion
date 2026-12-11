@@ -1,0 +1,36 @@
+name: GPU report / Medición en tu GPU / 显卡测量
+description: Share how the companion runs on your graphics card, so others know whether theirs will work.
+labels: ["gpu-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every table in the README comes from one RTX 4060 Laptop (8 GB). Your numbers, good or bad, help everyone with a different card.
+        The panel's **Status** tab shows each model's device and the video memory in use.
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU, video memory and driver
+      placeholder: "e.g. RTX 3060 12 GB, driver 566.36"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: CPU, RAM and Windows version
+      placeholder: "e.g. Ryzen 5 5600X, 32 GB, Windows 11 24H2"
+  - type: textarea
+    id: env
+    attributes:
+      label: Settings (.env)
+      description: The lines you changed, such as WHISPER_COMPUTE_TYPE, VOICE_ENGINE, TRANSLATE_ENGINE, NOTES_MODE, LLM_ENGINE. No keys or tokens.
+      render: ini
+  - type: textarea
+    id: results
+    attributes:
+      label: What you measured
+      description: |
+        Video memory with everything loaded, and how long it takes until you read a subtitle and until the room hears your voice.
+        Ideally with `scripts\interpret-bench.py`, `scripts\contention.py` or `scripts\e2e-hear.ps1`, but your own impression counts too.
+    validations:
+      required: true
