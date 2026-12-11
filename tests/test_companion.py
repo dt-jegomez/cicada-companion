@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 from companion import audio, languages, protocol
@@ -1077,11 +1078,13 @@ def test_health_shows_the_glossary(tmp_path):
     assert plain.get("/health").json()["glossary"] == {"entries": {}, "skipped": 0}
 
 
-def test_the_readme_glossary_example_loads_without_skipped_lines(tmp_path):
+@pytest.mark.parametrize("readme, heading", [("README.md", "## Glossary"), ("README.es.md", "## Glosario"),
+                                             ("README.zh-CN.md", "## 术语表")])
+def test_the_readme_glossary_example_loads_without_skipped_lines(tmp_path, readme, heading):
     import re
 
-    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
-    section = readme.split("## Glosario", 1)[1].split("\n## ", 1)[0]
+    text = (Path(__file__).parent.parent / readme).read_text(encoding="utf-8")
+    section = text.split(heading, 1)[1].split("\n## ", 1)[0]
     block = re.search(r"```\n(\[es-en\].*?)```", section, re.S).group(1)
     status = server_glossary(tmp_path, block).status()
     assert status["skipped"] == 0 and status["entries"]

@@ -71,3 +71,48 @@ def test_string_the_template_no_longer_uses_fails_the_build(tmp_path):
     de.write_text(json.dumps(strings, ensure_ascii=False), encoding="utf-8")
     with pytest.raises(build_site.SiteError, match=r"de: not in the template old_section"):
         build_site.build(tmp_path / "out", site)
+
+
+def test_pages_carry_share_and_search_metadata(tmp_path):
+    build_site.build(tmp_path / "out")
+    for lang in build_site.LANGS:
+        html = (tmp_path / "out" / build_site.page_path(lang) / "index.html").read_text(encoding="utf-8")
+        assert f'<meta property="og:image" content="{build_site.OG_IMAGE}">' in html
+        assert f'<meta property="og:locale" content="{build_site.OG_LOCALE[lang]}">' in html
+        assert f'<meta property="og:url" content="{build_site.BASE_URL}{build_site.page_path(lang)}">' in html
+        assert '<meta name="twitter:card" content="summary_large_image">' in html
+        raw = html.split('<script type="application/ld+json">', 1)[1].split("</script>", 1)[0]
+        data = json.loads(raw)
+        assert data["@type"] == "SoftwareApplication"
+        assert data["downloadUrl"] == DOWNLOAD
+        assert data["url"] == build_site.BASE_URL + build_site.page_path(lang)
+        assert data["isRelatedTo"]["url"] == "https://github.com/wquguru/cicada"
+    assert (tmp_path / "out" / "img" / "og.png").is_file()
+
+
+def test_json_ld_cannot_close_its_script_element():
+    strings = {"description": "ends </script><b>", "html_lang": "en"}
+    raw = build_site.jsonld(strings, "en")
+    assert "</" not in raw
+    assert json.loads(raw)["description"] == "ends </script><b>"
+
+
+def test_sitemap_lists_every_language_with_its_alternates(tmp_path):
+    build_site.build(tmp_path / "out")
+    sitemap = (tmp_path / "out" / "sitemap.xml").read_text(encoding="utf-8")
+    import xml.etree.ElementTree as ET
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9", "x": "http://www.w3.org/1999/xhtml"}
+    urls = ET.fromstring(sitemap).findall("s:url", ns)
+    assert [u.find("s:loc", ns).text for u in urls] == [build_site.BASE_URL + build_site.page_path(l) for l in build_site.LANGS]
+    for url in urls:
+        assert len(url.findall("x:link", ns)) == len(build_site.LANGS) + 1  # every language and x-default
+
+
+def test_help_links_point_at_a_readme_in_the_page_language(tmp_path):
+    build_site.build(tmp_path / "out")
+    spanish = (tmp_path / "out" / "es" / "index.html").read_text(encoding="utf-8")
+    chinese = (tmp_path / "out" / "zh" / "index.html").read_text(encoding="utf-8")
+    english = (tmp_path / "out" / "index.html").read_text(encoding="utf-8")
+    assert "README.es.md#soluci%C3%B3n-de-problemas" in spanish
+    assert "README.zh-CN.md#" in chinese
+    assert "cicada-companion#troubleshooting" in english

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A problem in Cicada itself / Un problema de Cicada / 知了本身的问题
+    url: https://github.com/wquguru/cicada/issues
+    about: Cicada's settings, wizard, timeouts or anything that also happens without the companion.
+  - name: Setup guide / Guía de instalación / 安装指南
+    url: https://dt-jegomez.github.io/cicada-companion/#configure
+    about: The values to enter in Cicada › Settings › AI Service › Other (OpenAI-compatible).

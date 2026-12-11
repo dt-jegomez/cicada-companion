@@ -95,6 +95,9 @@ tbody tr:last-child > * { border-bottom: none; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
 .card p { margin: 0; color: var(--muted); font-size: .95rem; }
 
+.faq h3 { font-size: 1.02rem; margin: 1.1em 0 .3em; }
+.faq p { margin: 0; color: var(--muted); }
+
 .links { padding-left: 1.2em; }
 .links li { margin-bottom: 6px; }
 

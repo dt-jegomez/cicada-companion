@@ -5,6 +5,13 @@ description = "Local listening, translation and cloned voice for Cicada (wquguru
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10,<3.13"
+keywords = ["cicada", "zhiliao", "知了", "ollama", "whisper", "faster-whisper", "chatterbox", "speech-translation", "simultaneous-interpretation", "voice-cloning", "local-ai", "windows"]
+
+[project.urls]
+Homepage = "https://dt-jegomez.github.io/cicada-companion/"
+Source = "https://github.com/dt-jegomez/cicada-companion"
+Issues = "https://github.com/dt-jegomez/cicada-companion/issues"
+Cicada = "https://github.com/wquguru/cicada"
 dependencies = ["fastapi>=0.110", "uvicorn>=0.29", "httpx>=0.27", "numpy>=1.24", "faster-whisper>=1.1"]
 
 [project.optional-dependencies]

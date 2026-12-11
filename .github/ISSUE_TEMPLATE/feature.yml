@@ -1,0 +1,21 @@
+name: Idea or improvement / Idea o mejora / 建议
+description: Suggest a feature, a new language, support for other hardware or a better default.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? / ¿Qué intentas hacer? / 你想做什么？
+      description: The situation and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help? / ¿Qué ayudaría? / 怎样会更好？
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to work on this myself / Me gustaría hacerlo yo / 我愿意自己来做
