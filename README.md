@@ -4,7 +4,7 @@
 
 A local server for [Cicada (知了)](https://github.com/wquguru/cicada) on Windows: **it listens, translates and speaks in your own voice, with no cloud services**. Cicada connects to it through its **Other (OpenAI-compatible)** setting, so Cicada itself needs no changes.
 
-> **Independent, unofficial project.** It is not made or endorsed by the authors of [Cicada](https://github.com/wquguru/cicada); it only uses the *Other (OpenAI-compatible)* setting Cicada already offers.
+> **A separate, unofficial project.** It is made by a contributor to [Cicada](https://github.com/wquguru/cicada), but it is not part of Cicada or of its official releases; it only uses the *Other (OpenAI-compatible)* setting Cicada already offers.
 
 ## Download
 

@@ -4,7 +4,7 @@
 
 一个在 Windows 上为 [知了 Cicada](https://github.com/wquguru/cicada) 提供服务的本地服务器：**听、翻译，并用你自己的声音说话，全部在本机完成，不用任何云服务**。知了通过 **Other (OpenAI-compatible)**（自定义 OpenAI 兼容服务）连接它，不需要修改知了。
 
-> **独立的非官方项目。** 它不是知了作者开发的，也没有得到他们的背书；只是使用了知了本来就有的 *Other (OpenAI-compatible)* 设置。
+> **独立的非官方项目。** 它由知了的一位贡献者开发，但不属于知了，也不属于其官方版本；只是使用了知了本来就有的 *Other (OpenAI-compatible)* 设置。
 
 本文是精简版。完整说明（延迟测量、`llama-server`、实时纪要等）见 [英文 README](README.md)。
 
