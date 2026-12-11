@@ -63,7 +63,7 @@ PC.
 
 #### Scenario: Visitor wonders who made it
 - **WHEN** a visitor reads the page header or footer
-- **THEN** they see that it is an unofficial companion, not made by Cicada's authors, with a link to Cicada
+- **THEN** they see that it is a separate, unofficial companion that is not part of Cicada or its official releases, with a link to Cicada
 
 ### Requirement: Languages
 The page at the site's root SHALL be in English. Complete versions with the same content SHALL be served at `/es/`

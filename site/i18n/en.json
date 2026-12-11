@@ -93,7 +93,7 @@
   "help_3_text": ": keep your team's names and terms translated the same way every time.",
   "help_4_link": "Open an issue",
   "help_4_text": " with <code>install.log</code> or the companion's log. For security problems, see <a href=\"https://github.com/dt-jegomez/cicada-companion/blob/main/SECURITY.md\">SECURITY.md</a>.",
-  "footer": "Cicada Companion is an independent project, not made or endorsed by the authors of <a href=\"https://github.com/wquguru/cicada\">Cicada</a>. MIT-licensed code on <a href=\"https://github.com/dt-jegomez/cicada-companion\">GitHub</a>. The models it downloads have their own licenses (see the README).",
+  "footer": "Cicada Companion is made by a contributor to <a href=\"https://github.com/wquguru/cicada\">Cicada</a>, but it is a separate project: it is not part of Cicada or of its official releases. MIT-licensed code on <a href=\"https://github.com/dt-jegomez/cicada-companion\">GitHub</a>. The models it downloads have their own licenses (see the README).",
   "js_version": "Version",
   "js_decimal": "."
 }

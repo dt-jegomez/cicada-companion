@@ -93,7 +93,7 @@
   "help_3_text": ": que nombres y términos de tu equipo se traduzcan siempre igual.",
   "help_4_link": "Abrir un issue",
   "help_4_text": " con <code>install.log</code> o el log del companion. Para problemas de seguridad, mira <a href=\"https://github.com/dt-jegomez/cicada-companion/blob/main/SECURITY.md\">SECURITY.md</a>.",
-  "footer": "Cicada Companion es un proyecto independiente: no lo hacen ni lo respaldan los autores de <a href=\"https://github.com/wquguru/cicada\">Cicada</a>. Código bajo licencia MIT en <a href=\"https://github.com/dt-jegomez/cicada-companion\">GitHub</a>. Los modelos que descarga tienen sus propias licencias (ver el README).",
+  "footer": "Cicada Companion lo hace un colaborador de <a href=\"https://github.com/wquguru/cicada\">Cicada</a>, pero es un proyecto aparte: no forma parte de Cicada ni de sus versiones oficiales. Código bajo licencia MIT en <a href=\"https://github.com/dt-jegomez/cicada-companion\">GitHub</a>. Los modelos que descarga tienen sus propias licencias (ver el README).",
   "js_version": "Versión",
   "js_decimal": ","
 }
