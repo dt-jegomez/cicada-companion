@@ -1,13 +1,10 @@
-# Listening + translation. The GPU libraries for Whisper on Windows come from the nvidia-* wheels.
+# Listening + translation. On an NVIDIA GPU, also requirements-cuda.txt (scripts\install.ps1 adds it).
 fastapi>=0.110
 uvicorn>=0.29
 httpx>=0.27
 numpy>=1.24
 faster-whisper>=1.1
 sentencepiece  # OPUS-MT tokenizers (TRANSLATE_ENGINE=opus-mt)
-nvidia-cublas-cu12
-nvidia-cudnn-cu12==9.*
-nvidia-cuda-runtime-cu12
 # The icon next to the clock (python -m companion.tray)
 pystray>=0.19
 Pillow>=10

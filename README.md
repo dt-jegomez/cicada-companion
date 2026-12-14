@@ -8,7 +8,7 @@ A local server for [Cicada (知了)](https://github.com/wquguru/cicada) on Windo
 
 ## Download
 
-**[Download `Cicada-Companion-Setup.exe`](https://github.com/dt-jegomez/cicada-companion/releases/latest/download/Cicada-Companion-Setup.exe)** (Windows 10/11 with an NVIDIA GPU) · [all versions and `SHA256SUMS.txt`](https://github.com/dt-jegomez/cicada-companion/releases) · [project page](https://dt-jegomez.github.io/cicada-companion/)
+**[Download `Cicada-Companion-Setup.exe`](https://github.com/dt-jegomez/cicada-companion/releases/latest/download/Cicada-Companion-Setup.exe)** (Windows 10/11; best with an NVIDIA GPU, also runs on the CPU alone) · [all versions and `SHA256SUMS.txt`](https://github.com/dt-jegomez/cicada-companion/releases) · [project page](https://dt-jegomez.github.io/cicada-companion/)
 
 The installer is not code-signed yet, so Windows may show *"Windows protected your PC"*. First check that its SHA-256 matches the one in `SHA256SUMS.txt` (`Get-FileHash .\Cicada-Companion-Setup.exe`), then choose **More info › Run anyway**. What it installs and downloads: *[With the installer](#with-the-installer-no-python-or-ollama)*. To install it by hand from the source (for development), follow *[Installation](#installation)*.
 
@@ -34,7 +34,7 @@ It solves the problems of using Cicada with only Ollama or LM Studio:
 
 ## Requirements
 
-- Windows 10/11 with an NVIDIA GPU (tested on an RTX 4060 with 8 GB) and recent drivers.
+- Windows 10/11 with an NVIDIA GPU (tested on an RTX 4060 with 8 GB) and recent drivers. Without one it runs on the CPU, without your cloned voice: see *[Without an NVIDIA GPU](#without-an-nvidia-gpu)*.
 - Python 3.11: the one from [python.org](https://www.python.org/downloads/) (tick *Add python.exe to PATH* when installing) or, if you have [uv](https://docs.astral.sh/uv/), `install.ps1` installs it with `uv python install 3.11` (≈ 25 MB, for your user only). Python 3.12 or newer does not work: the voice dependencies have no wheels for it.
 - [Ollama](https://ollama.com/download) with a local model (`ollama pull qwen3.5:4b`) and **two requests in parallel**, so notes do not hold up translation (see *Latency*):
   ```powershell
@@ -80,7 +80,21 @@ The first time, it downloads the Whisper model (≈ 1.6 GB) and, if you enabled 
 
 The installer and its Start menu entries are in Spanish for now (translating them is a [good first contribution](CONTRIBUTING.md)). The Start menu has **Cicada Companion** (the icon next to the clock, no console), **Cicada Companion (consola)** for diagnosing, **Carpeta de voces** (voices folder) and **Reparar o reinstalar componentes** (repair or reinstall components). At the end, the *Iniciar Cicada Companion ahora* box (start now, ticked) starts it. To update, the installer asks you to close the companion (icon > **Quit**).
 
-Requirements: Windows 10/11 and an NVIDIA GPU with a driver that supports CUDA 12.4 or newer. Wizard options: your cloned voice, VB-Cable (if missing; it is a driver, needs administrator rights and a restart), a desktop icon and starting with Windows. If a download fails, the detail is in `install.log` and **Reparar o reinstalar componentes** (Start menu) picks up where it stopped. Uninstalling removes the downloaded components but keeps your `.env`, `glossary.txt` and your voices.
+Requirements: Windows 10/11 and an NVIDIA GPU with a driver that supports CUDA 12.4 or newer, or, without one, a CPU with 6 cores and 16 GB of RAM (see below). Wizard options: your cloned voice, VB-Cable (if missing; it is a driver, needs administrator rights and a restart), a desktop icon and starting with Windows. If a download fails, the detail is in `install.log` and **Reparar o reinstalar componentes** (Start menu) picks up where it stopped. Uninstalling removes the downloaded components but keeps your `.env`, `glossary.txt` and your voices.
+
+### Without an NVIDIA GPU
+
+When the installer finds no NVIDIA GPU (or `HARDWARE=cpu` in `.env`), everything runs on the CPU: Whisper `small` instead of `large-v3-turbo`, OPUS-MT for translation, the Qwen3.5 2B notes model and notes written when the meeting ends. It downloads no CUDA libraries and no voice, about 3 GB instead of 10. Cicada speaks with the Windows voice: the cloned voice takes 3 times as long as the audio it makes on the CPU, too slow for a meeting.
+
+Measured on 6 cores (an i9-13900HX limited to 6 cores, as a stand-in for a Ryzen 5; a desktop with DDR4 will be somewhat slower):
+
+| Part | On 6 CPU cores |
+|---|---|
+| Whisper `small` (int8) | 0.4 s per second of audio (`large-v3-turbo`: 1.6 s, slower than real time) |
+| Notes, Qwen3.5 2B Q4_K_M | reads 156–176 tokens/s, writes 29 tokens/s: about 2–3 minutes for a 30-minute meeting |
+| Cloned voice (Chatterbox Turbo) | 3.1 s per second of speech, 11 s before the first word |
+
+`HARDWARE=auto` (the default) picks the GPU when the NVIDIA driver sees one; `gpu` or `cpu` force it. Any value you set in `.env` still wins over the CPU defaults; values only a GPU can run (`WHISPER_DEVICE=cuda`, `float16`) are replaced. The panel's **Status** tab says when everything runs on the CPU. To install by hand: `scripts\install.ps1 -Cpu`.
 
 To build the installer you need [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`):
 

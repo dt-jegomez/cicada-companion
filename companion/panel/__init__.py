@@ -83,6 +83,7 @@ def mount_panel(app: FastAPI, *, settings: Settings, status: Status, hearer, llm
         exposed = settings.host not in ("127.0.0.1", "localhost", "::1")
         lan = _lan_address() if exposed else None
         data["gpu"] = await asyncio.to_thread(diagnostics.gpu_info)
+        data["hardware"] = settings.hardware
         data["cicada"] = {
             "url": url, "lan_url": f"http://{lan}:{settings.port}/v1" if lan else None, "exposed": exposed,
             "host": settings.host, "translate_model": settings.translate_model,
@@ -206,7 +207,7 @@ def mount_panel(app: FastAPI, *, settings: Settings, status: Status, hearer, llm
     @api.get("/settings")
     async def get_settings() -> dict:
         values = dotenv_edit.parse(dotenv_edit.read_text(env_path))
-        return {"fields": settings_schema.form(values), "groups": list(settings_schema.GROUPS),
+        return {"fields": settings_schema.form(values, settings.hardware), "groups": list(settings_schema.GROUPS),
                 "secrets": [{"key": k, "set": bool(v)} for k, v in values.items() if settings_schema.is_secret(k)],
                 "mtime": dotenv_edit.mtime(env_path), "exists": env_path.is_file(),
                 "restart_supported": bool(app.state.supervised and app.state.stop)}
@@ -281,8 +282,8 @@ def mount_panel(app: FastAPI, *, settings: Settings, status: Status, hearer, llm
     async def get_report() -> PlainTextResponse:
         gpu = await asyncio.to_thread(diagnostics.gpu_info)
         lines = await asyncio.to_thread(diagnostics.tail, log_file, 200, False)
-        text = diagnostics.report(status=status.to_dict(), gpu=gpu, env_path=env_path,
-                                  checks=app.state.last_checks, log_lines=lines)
+        text = diagnostics.report(status={**status.to_dict(), "hardware": settings.hardware}, gpu=gpu,
+                                  env_path=env_path, checks=app.state.last_checks, log_lines=lines)
         return PlainTextResponse(text, headers={"Cache-Control": "no-store"})
 
     app.include_router(api)

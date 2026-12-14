@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import ctypes
+import functools
 import os
 import shutil
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,6 +50,62 @@ def _bool(env: Mapping[str, str], name: str, default: bool) -> bool:
 NOTES_MODES = ("off", "final", "live")
 LLM_ENGINES = ("ollama", "llama-server")
 TRANSLATE_ENGINES = ("ollama", "opus-mt")
+HARDWARE = ("auto", "gpu", "cpu")
+
+
+@functools.lru_cache(maxsize=1)
+def nvidia_gpu() -> bool:
+    """Whether the NVIDIA driver is installed and sees at least one GPU (asked of the driver itself, nvcuda.dll,
+    so it needs neither PyTorch nor nvidia-smi). CUDA_VISIBLE_DEVICES=-1 makes it answer False."""
+    try:
+        lib = ctypes.WinDLL("nvcuda.dll") if sys.platform == "win32" else ctypes.CDLL("libcuda.so.1")
+        count = ctypes.c_int(0)
+        return lib.cuInit(0) == 0 and lib.cuDeviceGetCount(ctypes.byref(count)) == 0 and count.value > 0
+    except (OSError, AttributeError):
+        return False
+
+
+def cpu_cores() -> int:
+    """Physical cores, roughly: logical processors / 2 (a 6-core Ryzen 5 has 12). Used for the CPU threads."""
+    return max(1, (os.cpu_count() or 2) // 2)
+
+
+def cpu_defaults() -> dict[str, str]:
+    """What changes without an NVIDIA GPU (HARDWARE=cpu, or auto on a PC without one). Values in .env still win.
+
+    Measured on 6 cores: Whisper small transcribes about 2.5x faster than real time (large-v3-turbo is slower than
+    real time), Qwen3.5 2B reads 160-175 tokens/s and writes 29 (4B: 55-60 and 13), and the cloned voice takes
+    3x as long as the audio it makes, so it stays off and Cicada speaks with the Windows voice."""
+    cores = str(cpu_cores())
+    return {
+        "WHISPER_MODEL": "small",
+        "WHISPER_DEVICE": "cpu",
+        "WHISPER_COMPUTE_TYPE": "int8",
+        "WHISPER_THREADS": cores,
+        "TRANSLATE_ENGINE": "opus-mt",
+        "TRANSLATE_MODEL": "qwen3.5:2b",
+        "OPUS_MT_THREADS": cores,
+        # live notes every 45 s would take the cores Whisper needs while people talk
+        "NOTES_MODE": "final",
+        "LLAMA_GPU_LAYERS": "0",
+        "VOICE_ENABLED": "false",
+        "VOICE_DEVICE": "cpu",
+    }
+
+
+# Settings whose value can only run on a GPU, and those values.
+GPU_ONLY = {
+    "WHISPER_DEVICE": {"cuda", "auto"},
+    "WHISPER_COMPUTE_TYPE": {"float16", "int8_float16", "bfloat16", "int8_bfloat16"},
+    "VOICE_DEVICE": {"cuda"},
+}
+
+
+def resolve_hardware(requested: str, gpu: bool | None = None) -> str:
+    """"gpu" or "cpu" for HARDWARE=auto|gpu|cpu; auto asks the driver (or takes `gpu`, for tests)."""
+    if requested != "auto":
+        return requested
+    return "gpu" if (nvidia_gpu() if gpu is None else gpu) else "cpu"
 
 
 def _choice(env: Mapping[str, str], name: str, default: str, valid: tuple[str, ...]) -> str:
@@ -68,6 +127,8 @@ class Settings:
     # Where this server listens. Keep 127.0.0.1 unless Cicada runs on another machine.
     host: str = "127.0.0.1"
     port: int = 8765
+    # "gpu" or "cpu": what HARDWARE (auto, gpu or cpu) came to. With "cpu" the defaults are cpu_defaults().
+    hardware: str = "gpu"
 
     # Ollama: translation, notes and everything Cicada sends as text.
     ollama_url: str = "http://127.0.0.1:11434"
@@ -107,6 +168,7 @@ class Settings:
     whisper_device: str = "cuda"
     whisper_compute_type: str = "float16"
     whisper_beam_size: int = 1
+    whisper_threads: int = 0  # CPU threads on the CPU; 0 = faster-whisper's default (4)
     # Languages spoken in your meetings (Whisper codes, e.g. "es,en"). Anything else Whisper thinks it heard is
     # taken as the likeliest of these. Empty = any language, or the OPUS-MT pairs' languages with opus-mt.
     whisper_languages: str = ""
@@ -152,17 +214,35 @@ class Settings:
         return found
 
     @classmethod
-    def from_env(cls, env_file: Path | None = Path(".env"), environ: Mapping[str, str] | None = None) -> "Settings":
-        """Settings from `environ` (default: the process environment, after reading `env_file` into it)."""
+    def from_env(cls, env_file: Path | None = Path(".env"), environ: Mapping[str, str] | None = None,
+                 gpu: bool | None = None) -> "Settings":
+        """Settings from `environ` (default: the process environment, after reading `env_file` into it).
+        `gpu` stands in for asking the driver whether there is an NVIDIA GPU (tests)."""
         if environ is None:
             if env_file is not None:
                 load_dotenv(env_file)
             environ = os.environ
-        e = environ
+        hardware = resolve_hardware(_choice(environ, "HARDWARE", "auto", HARDWARE), gpu)
+        e: Mapping[str, str] = environ
+        if hardware == "cpu":
+            # The CPU defaults, under every value .env or the environment sets (an empty value sets nothing).
+            # The old NOTES_ENABLED still decides when NOTES_MODE is not set.
+            merged = dict(environ)
+            for key, value in cpu_defaults().items():
+                if key == "NOTES_MODE" and environ.get("NOTES_ENABLED", "").strip():
+                    continue
+                if not merged.get(key, "").strip():
+                    merged[key] = value
+            # A value only a GPU can run (an .env from a PC with one) would fail here: use the CPU's instead.
+            for key in GPU_ONLY:
+                if merged.get(key, "").strip().lower() in GPU_ONLY[key]:
+                    merged[key] = cpu_defaults()[key]
+            e = merged
         d = cls()
         return cls(
             host=_str(e, "COMPANION_HOST", d.host),
             port=_int(e, "COMPANION_PORT", d.port),
+            hardware=hardware,
             ollama_url=_str(e, "OLLAMA_URL", d.ollama_url).rstrip("/"),
             translate_model=_str(e, "TRANSLATE_MODEL", d.translate_model),
             ollama_keep_alive=_str(e, "OLLAMA_KEEP_ALIVE", d.ollama_keep_alive),
@@ -189,6 +269,7 @@ class Settings:
             whisper_device=_str(e, "WHISPER_DEVICE", d.whisper_device),
             whisper_compute_type=_str(e, "WHISPER_COMPUTE_TYPE", d.whisper_compute_type),
             whisper_beam_size=_int(e, "WHISPER_BEAM_SIZE", d.whisper_beam_size),
+            whisper_threads=_int(e, "WHISPER_THREADS", d.whisper_threads),
             whisper_languages=_str(e, "WHISPER_LANGUAGES", d.whisper_languages),
             voice_enabled=_bool(e, "VOICE_ENABLED", d.voice_enabled),
             voice_model_id=_str(e, "VOICE_MODEL_ID", d.voice_model_id),

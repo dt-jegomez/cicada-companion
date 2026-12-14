@@ -196,7 +196,7 @@ def fake_faster_whisper(monkeypatch, broken_device=None):
     created = []
 
     class FakeModel:
-        def __init__(self, name, device, compute_type):
+        def __init__(self, name, device, compute_type, cpu_threads=0):
             self.device = device
             created.append((device, compute_type))
 

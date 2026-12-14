@@ -118,7 +118,8 @@ class WhisperHearer:
         started = time.perf_counter()
         device, compute_type = s.whisper_device, s.whisper_compute_type
         try:
-            model = WhisperModel(s.whisper_model, device=device, compute_type=compute_type)
+            model = WhisperModel(s.whisper_model, device=device, compute_type=compute_type,
+                                 cpu_threads=s.whisper_threads)
             # cuBLAS/cuDNN load on the first inference, not with the model: run one now so a missing DLL
             # shows up here (and falls back) instead of failing Cicada's first sentence. It also warms up.
             _warm_up(model)
@@ -128,7 +129,8 @@ class WhisperHearer:
             log.warning("Whisper could not start on %s (%s). Falling back to CPU, which is much slower. "
                         "See README > Troubleshooting.", device, e)
             device, compute_type = "cpu", "int8"
-            model = WhisperModel(s.whisper_model, device=device, compute_type=compute_type)
+            model = WhisperModel(s.whisper_model, device=device, compute_type=compute_type,
+                                 cpu_threads=s.whisper_threads)
         self._model = model
         log.info("Whisper %s ready on %s (%s) in %.1f s", s.whisper_model, device, compute_type,
                  time.perf_counter() - started)
