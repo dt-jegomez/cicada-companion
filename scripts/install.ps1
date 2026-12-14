@@ -1,7 +1,8 @@
 # Installs the companion in .venv. Run from PowerShell in the repository folder:
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1          (listening + translation)
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Voice   (also your cloned voice)
-param([switch]$Voice)
+# Without an NVIDIA GPU (or with -Cpu) it leaves out the CUDA libraries: about 3.5 GB less.
+param([switch]$Voice, [switch]$Cpu)
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
@@ -37,15 +38,34 @@ if (-not (Test-Path .venv)) {
 $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install --upgrade pip
 
+if (-not $Cpu -and -not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
+    $Cpu = [switch]$true
+    Write-Host "No NVIDIA GPU found: installing for the CPU (no CUDA libraries)."
+}
+
 if ($Voice) {
-    Write-Host "Installing PyTorch with CUDA (about 2.5 GB)..."
-    & $py -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+    if ($Cpu) {
+        Write-Host "Installing PyTorch for the CPU (about 200 MB)..."
+        & $py -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+    } else {
+        Write-Host "Installing PyTorch with CUDA (about 2.5 GB)..."
+        & $py -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+    }
     Write-Host "Installing Chatterbox (voice cloning)..."
     & $py -m pip install -r requirements-voice.txt
+} elseif ($Cpu) {
+    # Without the voice, OPUS-MT still needs PyTorch and transformers once, to convert its models.
+    Write-Host "Installing PyTorch for the CPU and transformers (about 250 MB, for OPUS-MT)..."
+    & $py -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+    & $py -m pip install transformers==5.2.0
 }
 
 Write-Host "Installing the server and faster-whisper..."
 & $py -m pip install -r requirements.txt
+if (-not $Cpu) {
+    Write-Host "Installing the CUDA libraries for Whisper (about 1 GB)..."
+    & $py -m pip install -r requirements-cuda.txt
+}
 
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 if ($Voice) {

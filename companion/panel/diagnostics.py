@@ -170,6 +170,8 @@ def report(*, status: dict, gpu: dict, env_path: Path, checks: list[dict] | None
         out.append(f"GPU: {gpu['name']} (driver {gpu['driver']}), VRAM {gpu['used_mb']} / {gpu['total_mb']} MB")
     else:
         out.append("GPU: no NVIDIA GPU or driver found")
+    if status.get("hardware"):
+        out.append(f"Runs on: {status['hardware']}")
     out += ["", f"State: {status['state']} ({status['level']})"]
     for name, c in status["components"].items():
         line = f"  {name}: {c['state']}"

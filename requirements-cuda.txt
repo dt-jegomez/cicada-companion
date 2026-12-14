@@ -1,0 +1,4 @@
+# The GPU libraries Whisper (CTranslate2) needs on Windows, about 1 GB. Not needed on a PC without an NVIDIA GPU.
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*
+nvidia-cuda-runtime-cu12

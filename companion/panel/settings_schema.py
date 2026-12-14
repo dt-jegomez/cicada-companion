@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from ..config import LLM_ENGINES, NOTES_MODES, TRANSLATE_ENGINES
+from ..config import HARDWARE, LLM_ENGINES, NOTES_MODES, TRANSLATE_ENGINES, cpu_defaults
 from ..voice import VOICE_DTYPES, VOICE_ENGINES
 
 SECRET = re.compile(r"KEY|TOKEN|SECRET|PASSWORD", re.IGNORECASE)
@@ -31,6 +31,7 @@ FIELDS: tuple[Field, ...] = (
     # COMPANION_HOST is shown, never written: opening the companion to the network stays a decision made by hand.
     Field("COMPANION_HOST", "connection", "readonly", "127.0.0.1"),
     Field("COMPANION_PORT", "connection", "int", "8765", low=1, high=65535),
+    Field("HARDWARE", "hardware", "choice", "auto", HARDWARE),
     Field("WHISPER_MODEL", "listening", "choice", "large-v3-turbo",
           ("large-v3-turbo", "large-v3", "medium", "small", "base")),
     Field("WHISPER_DEVICE", "listening", "choice", "cuda", ("cuda", "cpu")),
@@ -52,7 +53,7 @@ FIELDS: tuple[Field, ...] = (
     Field("VOICE_EXAGGERATION", "voice", "float", "0.5", low=0, high=2),
 )
 BY_KEY = {f.key: f for f in FIELDS}
-GROUPS = ("connection", "listening", "translation", "notes", "voice")
+GROUPS = ("connection", "hardware", "listening", "translation", "notes", "voice")
 
 
 def is_secret(key: str) -> bool:
@@ -82,14 +83,16 @@ def check(f: Field, value: str) -> tuple[str | None, str]:
     return None, value
 
 
-def form(values: dict[str, str]) -> list[dict]:
-    """The form's fields with the values in effect (the file's, else the default)."""
+def form(values: dict[str, str], hardware: str = "gpu") -> list[dict]:
+    """The form's fields with the values in effect (the file's, else the default for `hardware`: gpu or cpu)."""
+    overrides = cpu_defaults() if hardware == "cpu" else {}
     out = []
     for f in FIELDS:
-        value = values.get(f.key, f.default)
+        default = overrides.get(f.key, f.default)
+        value = values.get(f.key, default)
         choices = list(f.choices)
         if f.kind == "choice" and value and value not in choices:
             choices.append(value)  # a value typed by hand stays selectable
         out.append({"key": f.key, "group": f.group, "kind": f.kind, "value": value, "choices": choices,
-                    "default": f.default})
+                    "default": default})
     return out

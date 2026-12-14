@@ -55,6 +55,7 @@ Source: "..\scripts\start.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "..\scripts\smoke-test.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "install-deps.ps1"; DestDir: "{app}\installer"; Flags: ignoreversion
 Source: "..\requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\requirements-cuda.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\requirements-voice.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\.env.example"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion

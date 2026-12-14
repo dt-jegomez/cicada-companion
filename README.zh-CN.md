@@ -31,7 +31,7 @@
 
 - Windows 10/11，NVIDIA 显卡，驱动支持 CUDA 12.4 或更高（已在 8 GB 的 RTX 4060 笔记本上测试）。
 - 知了 Windows 版；同传需要 VB-Cable（安装程序可以帮你装）。
-- 不支持 AMD、Intel 显卡或纯 CPU 电脑。
+- 没有 NVIDIA 显卡时，安装程序会改为纯 CPU 模式（6 核、16 GB 内存）：Whisper `small`、OPUS-MT 翻译、Qwen3.5 2B 写纪要，不能用克隆声音（知了改用 Windows 语音）。也可以在 `.env` 里写 `HARDWARE=cpu`。
 
 ## 在知了里设置
 

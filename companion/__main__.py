@@ -83,6 +83,12 @@ def main() -> None:
     if overrides:
         from dataclasses import replace
         settings = replace(settings, **overrides)
+    if settings.hardware == "cpu":
+        logging.getLogger("companion").info(
+            "No NVIDIA GPU in use (HARDWARE=%s): everything runs on the CPU. Whisper %s, notes when the meeting "
+            "ends, voice %s.", os.environ.get("HARDWARE", "auto") or "auto", settings.whisper_model,
+            "on (on the CPU it takes about 3x as long as it speaks)" if settings.voice_enabled
+            else "off (Cicada uses the Windows voice)")
 
     voice = None
     if settings.voice_enabled:

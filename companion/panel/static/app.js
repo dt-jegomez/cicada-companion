@@ -161,6 +161,7 @@ function renderStatus(s) {
   } else {
     $("gpu").replaceChildren(el("p", { class: "hint" }, t("gpu_none")));
   }
+  if (s.hardware === "cpu") $("gpu").append(el("p", { class: "hint" }, t("hardware_cpu")));
 
   const c = s.cicada;
   $("exposed").hidden = !c.exposed;
